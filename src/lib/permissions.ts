@@ -6,6 +6,7 @@ export const PERMISSIONS = [
   { key: "plans", label: "Plans & credits", desc: "Manage subscription tiers and packs" },
   { key: "payments", label: "Payments", desc: "View subscriptions and transactions" },
   { key: "pages", label: "Pages (CMS)", desc: "Edit public website pages" },
+  { key: "ops", label: "Operations", desc: "Models & kill switch, job and credit ledgers, agents, system health, compliance" },
   { key: "apikeys", label: "API keys", desc: "Add and rotate provider API keys" },
   { key: "activity", label: "Activity log", desc: "View the audit trail" },
   { key: "settings", label: "Settings", desc: "Change platform-wide settings" },

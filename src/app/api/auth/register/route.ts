@@ -3,6 +3,8 @@ import { connectDB } from "@/lib/db";
 import { User } from "@/models/User";
 import { hashPassword, signToken, setAuthCookie } from "@/lib/auth";
 import { toUserProfile } from "@/lib/serialize";
+import { recordInitial } from "@/lib/credits";
+import { getSetting } from "@/lib/settings";
 
 export async function POST(req: Request) {
   try {
@@ -18,6 +20,12 @@ export async function POST(req: Request) {
     }
 
     await connectDB();
+    if (!(await getSetting("SIGNUPS_ENABLED"))) {
+      return NextResponse.json(
+        { error: "New sign-ups are temporarily closed." },
+        { status: 403 }
+      );
+    }
     const existing = await User.findOne({ email: String(email).toLowerCase() });
     if (existing) {
       return NextResponse.json(
@@ -34,6 +42,8 @@ export async function POST(req: Request) {
       credits: 150,
       plan: "free",
     });
+
+    await recordInitial(String(user._id), "grant", 150, `signup:${user._id}`, "Welcome credits");
 
     const token = signToken({ id: String(user._id), email: user.email });
     await setAuthCookie(token);

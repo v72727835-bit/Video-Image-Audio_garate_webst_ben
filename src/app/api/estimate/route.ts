@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import { User } from "@/models/User";
+import { getSession } from "@/lib/auth";
+import { routeModels, estimateCredits } from "@/lib/providers";
+import { errorResponse } from "@/lib/http";
+
+// Cost shown to the user BEFORE they confirm a generation.
+export async function GET(req: Request) {
+  try {
+    const session = await getSession();
+    if (!session) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+    const url = new URL(req.url);
+    const task = url.searchParams.get("task") === "video" ? "video" : "image";
+    const units = Math.max(1, Math.min(60, Number(url.searchParams.get("units")) || (task === "image" ? 4 : 5)));
+    await connectDB();
+    const user = await User.findById(session.id).select("plan credits");
+    const models = await routeModels({ task, plan: user?.plan || "free" });
+    return NextResponse.json({
+      credits: estimateCredits(models, units),
+      model: models[0].name,
+      demo: models[0].provider === "mock",
+      balance: user?.credits ?? 0,
+    });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}

@@ -1,102 +1,100 @@
 "use client";
 
-import { useState } from "react";
-import { Cpu, Power, UserPlus, Wand2, ShieldCheck, KeyRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
+import { PageHead, Spinner, PrimaryBtn, inputCls } from "@/components/admin/ui";
 import { cn } from "@/lib/cn";
 
-function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "relative h-6 w-11 rounded-full transition-colors",
-        on ? "bg-gradient-to-r from-brand-light to-indigo" : "bg-line"
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform",
-          on ? "translate-x-5" : "translate-x-0.5"
-        )}
-      />
-    </button>
-  );
-}
+interface S { key: string; label: string; desc: string; default: number; value: number }
 
-export default function AdminSettings() {
-  const [maintenance, setMaintenance] = useState(false);
-  const [signups, setSignups] = useState(true);
-  const [generation, setGeneration] = useState(true);
+const GROUPS: { title: string; keys: string[] }[] = [
+  { title: "Spend & safety", keys: ["DAILY_CREDIT_CAP", "MAX_CONCURRENT_JOBS", "APPROVAL_THRESHOLD"] },
+  { title: "Reliability", keys: ["MAX_RETRIES", "JOB_TIMEOUT_SEC"] },
+  { title: "Economics (estimates)", keys: ["INR_PER_CREDIT", "GST_PCT", "GATEWAY_FEE_PCT", "MONTHLY_OPEX_INR"] },
+  { title: "Master switches", keys: ["SIGNUPS_ENABLED", "GENERATION_ENABLED"] },
+];
 
-  const rows = [
-    { icon: Power, title: "Maintenance mode", desc: "Temporarily take the studio offline for visitors.", on: maintenance, set: setMaintenance, danger: true },
-    { icon: UserPlus, title: "Allow new sign-ups", desc: "Let new users create accounts.", on: signups, set: setSignups },
-    { icon: Wand2, title: "Enable generation", desc: "Allow users to run video / image generations.", on: generation, set: setGeneration },
-  ];
+export default function SettingsPage() {
+  const [items, setItems] = useState<S[]>([]);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function load() {
+    const r = await fetch("/api/admin/settings");
+    const d = await r.json();
+    setItems(d.items || []);
+    setVals(Object.fromEntries((d.items || []).map((i: S) => [i.key, String(i.value)])));
+    setLoading(false);
+  }
+  useEffect(() => { load(); }, []);
+
+  const dirty = items.filter((i) => String(i.value) !== vals[i.key]);
+
+  async function save() {
+    setSaving(true);
+    setMsg(null);
+    const values = Object.fromEntries(dirty.map((i) => [i.key, Number(vals[i.key])]));
+    const r = await fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values, reason }) });
+    const d = await r.json();
+    setSaving(false);
+    if (!r.ok) return setMsg({ ok: false, text: d.error || "Failed" });
+    setMsg({ ok: true, text: `${d.changes.length} setting(s) updated and written to the audit log.` });
+    setReason("");
+    load();
+  }
+
+  if (loading) return <Spinner />;
+  const byKey = new Map(items.map((i) => [i.key, i]));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Platform settings</h1>
-        <p className="mt-1.5 text-sm text-muted">Global switches and integration status.</p>
-      </div>
+      <PageHead title="Platform controls" desc="Spending limits, retries and master switches. Changes apply within seconds, no deploy needed, and are audited." />
 
-      <div className="card divide-y divide-line p-0">
-        {rows.map((r) => (
-          <div key={r.title} className="flex items-center gap-4 p-5">
-            <span className={cn("flex h-10 w-10 items-center justify-center rounded-xl", r.danger ? "bg-danger/15 text-danger" : "bg-brand/15 text-brand-light")}>
-              <r.icon className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-ink">{r.title}</p>
-              <p className="text-xs text-muted">{r.desc}</p>
-            </div>
-            <Toggle on={r.on} onClick={() => r.set(!r.on)} />
+      {GROUPS.map((g) => (
+        <section key={g.title}>
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-faint">{g.title}</h2>
+          <div className="card divide-y divide-line p-0">
+            {g.keys.map((k) => {
+              const s = byKey.get(k);
+              if (!s) return null;
+              const isSwitch = k === "SIGNUPS_ENABLED" || k === "GENERATION_ENABLED";
+              const changed = String(s.value) !== vals[k];
+              return (
+                <div key={k} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-ink">{s.label}</p>
+                    <p className="text-xs text-muted">{s.desc}</p>
+                    <p className="mt-0.5 text-[11px] text-faint">Default {s.default}</p>
+                  </div>
+                  {isSwitch ? (
+                    <div className="flex gap-1.5">
+                      {[{ v: "1", l: "On" }, { v: "0", l: "Off" }].map((o) => (
+                        <button key={o.v} onClick={() => setVals((x) => ({ ...x, [k]: o.v }))} className={cn("rounded-xl border px-4 py-2 text-sm", vals[k] === o.v ? (o.v === "1" ? "border-teal/50 bg-teal/10 text-teal" : "border-danger/50 bg-danger/10 text-danger") : "border-line text-muted")}>{o.l}</button>
+                      ))}
+                    </div>
+                  ) : (
+                    <input type="number" min="0" step="any" value={vals[k] ?? ""} onChange={(e) => setVals((x) => ({ ...x, [k]: e.target.value }))} className={cn(inputCls, "sm:w-36", changed && "border-brand/60")} />
+                  )}
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card p-5">
-          <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-brand-light" />
-            <h2 className="font-display text-base font-semibold text-ink">Generation engine</h2>
+      <div className="card sticky bottom-4 space-y-3 border-brand/30 p-5 shadow-2xl">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label className="mb-1.5 block text-sm font-medium text-ink-soft">Reason for the change {dirty.length > 0 && <span className="text-faint">({dirty.length} edited)</span>}</label>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Raised the daily cap for the beta group" className={inputCls} />
           </div>
-          <div className="mt-4 space-y-3">
-            <Status label="Leonardo image (Lightning XL)" value="Operational" ok />
-            <Status label="Leonardo video (Motion 2.0)" value="Operational" ok />
-            <Status label="Voice engine" value="Connecting" />
-          </div>
+          <PrimaryBtn onClick={save} loading={saving} disabled={dirty.length === 0 || reason.trim().length < 3}><Check className="h-4 w-4" /> Save changes</PrimaryBtn>
         </div>
-
-        <div className="card p-5">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-brand-light" />
-            <h2 className="font-display text-base font-semibold text-ink">API keys</h2>
-          </div>
-          <p className="mt-4 text-sm text-muted">
-            The Leonardo API key is read from the server environment
-            (<code className="rounded bg-base px-1 text-ink-soft">LEONARDO_API_KEY</code>).
-            When empty, the studio runs in <span className="text-accent">mock mode</span>.
-          </p>
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-line bg-base/40 px-4 py-3 text-sm">
-            <ShieldCheck className="h-4 w-4 text-teal" />
-            <span className="text-ink-soft">Keys are stored server-side, never exposed to the browser.</span>
-          </div>
-        </div>
+        {msg && <p className={cn("text-sm", msg.ok ? "text-teal" : "text-danger")}>{msg.text}</p>}
       </div>
-    </div>
-  );
-}
-
-function Status({ label, value, ok }: { label: string; value: string; ok?: boolean }) {
-  return (
-    <div className="flex items-center justify-between rounded-xl border border-line bg-base/40 px-4 py-3">
-      <span className="text-sm text-ink-soft">{label}</span>
-      <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs", ok ? "bg-teal/15 text-teal" : "bg-amber/15 text-amber")}>
-        <span className={cn("h-1.5 w-1.5 rounded-full", ok ? "bg-teal" : "bg-amber")} />
-        {value}
-      </span>
     </div>
   );
 }

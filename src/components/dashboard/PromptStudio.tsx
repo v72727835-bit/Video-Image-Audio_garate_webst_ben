@@ -60,13 +60,40 @@ export function PromptStudio({
   );
   const latest = results[0] || null;
 
-  const estimate =
-    kind === "video" ? duration * 16 : 24;
+  // the real price, from the model router — not a hard-coded guess
+  const [quote, setQuote] = useState<{ credits: number; model: string; demo: boolean } | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const units = kind === "video" ? duration : 4;
+    fetch(`/api/estimate?task=${kind}&units=${units}`)
+      .then(async (r) => ({ ok: r.ok, d: await r.json() }))
+      .then(({ ok, d }) => {
+        if (!live) return;
+        if (ok) {
+          setQuote(d);
+          setQuoteError(null);
+        } else {
+          setQuote(null);
+          setQuoteError(d.error || null);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [kind, duration, user?.plan]);
+  const estimate = quote?.credits ?? 0;
 
   async function onGenerate() {
     if (prompt.trim().length < 3 || generating) return;
+    // one key per click: a double-click or retry can never bill twice
+    const idempotencyKey =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const res = await dispatch(
-      createGeneration({ kind, prompt, aspectRatio: ratio, duration })
+      createGeneration({ kind, prompt, aspectRatio: ratio, duration, idempotencyKey })
     );
     if (createGeneration.fulfilled.match(res)) {
       dispatch(setCredits(res.payload.credits));
@@ -140,12 +167,13 @@ export function PromptStudio({
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted">
-              Est.{" "}
-              <span className="font-semibold text-ink-soft">{estimate} cr</span>
+              Cost{" "}
+              <span className="font-semibold text-ink-soft">{quote ? `${estimate} cr` : "—"}</span>
+              {quote?.demo && <span className="ml-1.5 text-accent">· demo engine</span>}
             </span>
             <button
               onClick={onGenerate}
-              disabled={generating || prompt.trim().length < 3}
+              disabled={generating || prompt.trim().length < 3 || !quote}
               className="btn-sheen inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-light via-brand to-indigo px-6 text-sm font-medium text-white shadow-[0_10px_30px_-10px_rgba(139,92,246,0.9)] transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
             >
               {generating ? (
@@ -161,9 +189,9 @@ export function PromptStudio({
           </div>
         </div>
 
-        {error && (
+        {(error || quoteError) && (
           <p className="mt-4 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-            <AlertCircle className="h-4 w-4" /> {error}
+            <AlertCircle className="h-4 w-4" /> {error || quoteError}
           </p>
         )}
         {user && (

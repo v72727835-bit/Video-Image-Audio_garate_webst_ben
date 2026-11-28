@@ -1,21 +1,9 @@
 import crypto from "crypto";
-import { connectDB } from "./db";
-import { AppConfig } from "@/models/AppConfig";
+import { getKey } from "./keys";
 
 export async function getRazorpayKeys() {
-  let keyId = "";
-  let keySecret = "";
-  try {
-    await connectDB();
-    const docs = await AppConfig.find({ key: { $in: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"] } });
-    const map = new Map(docs.map((d) => [d.key, d.value as string]));
-    keyId = map.get("RAZORPAY_KEY_ID") || "";
-    keySecret = map.get("RAZORPAY_KEY_SECRET") || "";
-  } catch {
-    // ignore
-  }
-  keyId = keyId || process.env.RAZORPAY_KEY_ID || "";
-  keySecret = keySecret || process.env.RAZORPAY_KEY_SECRET || "";
+  const keyId = await getKey("RAZORPAY_KEY_ID");
+  const keySecret = await getKey("RAZORPAY_KEY_SECRET");
   return { keyId, keySecret, configured: Boolean(keyId && keySecret) };
 }
 
@@ -50,5 +38,7 @@ export function verifyRazorpaySignature(
     .createHmac("sha256", keySecret)
     .update(`${orderId}|${paymentId}`)
     .digest("hex");
-  return expected === signature;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(signature));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

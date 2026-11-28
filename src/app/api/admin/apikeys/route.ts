@@ -3,13 +3,10 @@ import { connectDB } from "@/lib/db";
 import { AppConfig } from "@/models/AppConfig";
 import { getAdminSession, can } from "@/lib/adminAuth";
 import { logActivity } from "@/lib/activity";
+import { MANAGED_KEYS } from "@/lib/keys";
+import { encryptSecret, decryptSecret, isEncrypted } from "@/lib/secrets";
 
-// Keys the panel can manage.
-const KEYS = [
-  { key: "LEONARDO_API_KEY", label: "Leonardo.ai", hint: "Enables real image & video generation" },
-  { key: "RAZORPAY_KEY_ID", label: "Razorpay Key ID", hint: "Public key id for checkout (rzp_live_… / rzp_test_…)" },
-  { key: "RAZORPAY_KEY_SECRET", label: "Razorpay Key Secret", hint: "Secret used to create orders and verify payments" },
-];
+const KEYS = MANAGED_KEYS;
 
 function mask(v: string) {
   if (!v) return "";
@@ -27,7 +24,8 @@ export async function GET() {
     const docs = await AppConfig.find({ key: { $in: KEYS.map((k) => k.key) } });
     const map = new Map(docs.map((d) => [d.key, d.value as string]));
     const items = KEYS.map((k) => {
-      const dbVal = map.get(k.key) || "";
+      const stored = map.get(k.key) || "";
+      const dbVal = decryptSecret(stored);
       const envVal = process.env[k.key] || "";
       const effective = dbVal || envVal;
       return {
@@ -37,6 +35,7 @@ export async function GET() {
         set: Boolean(effective),
         source: dbVal ? "panel" : envVal ? "env" : "none",
         masked: mask(effective),
+        encrypted: stored ? isEncrypted(stored) : false,
       };
     });
     return NextResponse.json({ items });
@@ -57,12 +56,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unknown key." }, { status: 400 });
     }
     await connectDB();
+    const had = Boolean(await AppConfig.exists({ key, value: { $ne: "" } }));
     await AppConfig.findOneAndUpdate(
       { key },
-      { key, value: String(value || ""), label: KEYS.find((k) => k.key === key)?.label },
+      {
+        key,
+        value: encryptSecret(String(value || "")), // encrypted at rest
+        label: KEYS.find((k) => k.key === key)?.label,
+      },
       { upsert: true, new: true }
     );
-    await logActivity(session!.email, "apikey.update", key, { set: Boolean(value) });
+    await logActivity(session!.email, "apikey.update", key, {
+      changes: [{ field: "value", old: had ? "set" : "empty", new: value ? "set" : "cleared" }],
+    });
     return NextResponse.json({ ok: true });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Save failed";

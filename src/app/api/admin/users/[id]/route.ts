@@ -4,6 +4,7 @@ import { User } from "@/models/User";
 import { Generation } from "@/models/Generation";
 import { getAdminSession, can } from "@/lib/adminAuth";
 import { logActivity } from "@/lib/activity";
+import { applyEntry } from "@/lib/credits";
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const session = await getAdminSession();
@@ -19,8 +20,25 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
     const changes: string[] = [];
     if (typeof body.credits === "number") {
-      user.credits = Math.max(0, Math.round(body.credits));
-      changes.push(`credits=${user.credits}`);
+      const target = Math.max(0, Math.round(body.credits));
+      const delta = target - user.credits;
+      if (delta !== 0) {
+        const r = await applyEntry({
+          userId: id,
+          type: "adjust",
+          credits: delta,
+          reason: body.reason || "Admin adjustment",
+          actor: session!.email,
+        });
+        if (!r.ok) {
+          return NextResponse.json({ error: "Could not adjust credits." }, { status: 409 });
+        }
+        // keep the in-memory doc in sync without marking credits as modified,
+        // so save() below never overwrites the ledger-managed balance
+        user.set("credits", target);
+        user.unmarkModified("credits");
+        changes.push(`credits ${target - delta}→${target}`);
+      }
     }
     if (["free", "starter", "premium", "business"].includes(body.plan)) {
       user.plan = body.plan;

@@ -16,6 +16,7 @@ export async function GET() {
       actor: a.actor,
       action: a.action,
       target: a.target,
+      reason: a.reason,
       meta: a.meta,
       createdAt: (a as unknown as { createdAt?: Date }).createdAt?.toISOString(),
     }));

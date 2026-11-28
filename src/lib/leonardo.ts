@@ -90,12 +90,20 @@ function mockImages(seed: string, n: number, w = 768, h = 768): string[] {
 const SAMPLE_VIDEO =
   "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
 
+/** Demo-mode fault injection so failure handling can be demonstrated and
+ *  tested end to end. Only reachable when no real provider key is configured. */
+export function mockFault(prompt: string) {
+  if (/__fail503__/.test(prompt)) throw new Error("503 Service Unavailable (simulated provider outage)");
+  if (/__failhard__/.test(prompt)) throw new Error("Request rejected by the provider (simulated)");
+}
+
 /* ---------------- Image generation ---------------- */
 
 export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
   const { prompt, width = 768, height = 768, numImages = 4, apiKey = "" } = opts;
 
   if (!apiKey) {
+    mockFault(prompt);
     await sleep(1400);
     const outputs = mockImages(prompt + Date.now(), numImages);
     return {
@@ -148,6 +156,7 @@ export async function generateVideo(opts: GenVideoOptions): Promise<GenResult> {
   const { prompt, duration = 5, apiKey = "" } = opts;
 
   if (!apiKey) {
+    mockFault(prompt);
     await sleep(2200);
     return {
       outputs: [SAMPLE_VIDEO],

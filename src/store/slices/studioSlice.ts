@@ -49,6 +49,7 @@ export const createGeneration = createAsyncThunk(
     aspectRatio?: string;
     model?: string;
     duration?: number;
+    idempotencyKey?: string;
   }) => {
     const res = await fetch(`/api/generate/${payload.kind}`, {
       method: "POST",

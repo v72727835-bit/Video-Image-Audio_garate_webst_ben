@@ -34,7 +34,7 @@ export const navGroups: NavGroup[] = [
       { label: "Text to Video", href: "/dashboard/video", icon: Clapperboard },
       { label: "Text to Image", href: "/dashboard/image", icon: ImageIcon },
       { label: "Voice & Music", href: "/dashboard/audio", icon: AudioLines, badge: "Soon" },
-      { label: "Storyboard", href: "/dashboard/storyboard", icon: LayoutPanelTop, badge: "New" },
+      { label: "Projects", href: "/dashboard/projects", icon: LayoutPanelTop, badge: "New" },
     ],
   },
   {

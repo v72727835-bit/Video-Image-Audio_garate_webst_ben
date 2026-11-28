@@ -1,58 +1,91 @@
-# Lumina Studio — AI Video, Image & Audio Generation (User Panel)
+# aivideocreat — AI video, image & audio studio
 
-A cinematic, production-grade **user panel** for a text-to-media SaaS, powered by
-the [Leonardo.ai](https://leonardo.ai) API. Built as the first slice of the
-AI Video Engine business plan: a professional landing page, authentication, and
-a full creator dashboard where users turn text into video and images.
+A Next.js 16 + MongoDB app: a public site, a creator dashboard, and a Super Admin
+panel. Creators turn a brief into an **editable script and storyboard**, render
+the scenes, and download a **finished MP4**. Every credit is tracked in an
+append-only ledger.
 
-> **Scope of this build:** User-facing panel only (no admin). Landing → login →
-> dashboard with Text-to-Video, Text-to-Image, gallery, credits/billing and
-> settings.
+## Stack
 
-## Tech stack
+Next.js 16 (App Router, TypeScript) · Tailwind v4 · Redux Toolkit · MongoDB/Mongoose ·
+JWT (httpOnly cookie) · FFmpeg · Leonardo.ai · Razorpay
 
-| Layer      | Choice                                   |
-| ---------- | ---------------------------------------- |
-| Framework  | Next.js 16 (App Router) + TypeScript     |
-| Styling    | Tailwind CSS v4                          |
-| State      | Redux Toolkit + react-redux              |
-| Backend    | Next.js Route Handlers (Node runtime)    |
-| Database   | MongoDB + Mongoose                       |
-| Auth       | JWT (httpOnly cookie) + bcrypt           |
-| AI engine  | Leonardo.ai (image + Motion video)       |
-| Icons/anim | lucide-react + framer-motion             |
+## What works today (and what doesn't)
 
-## Features
+| Area | Status |
+| --- | --- |
+| Brief → script → storyboard (rule-based planner, fully editable) | ✅ works |
+| Scene generation → QC → assembly → downloadable MP4 (H.264 + AAC, captions, music bed) | ✅ proven end-to-end on the **demo engine** |
+| Selective regeneration with version history | ✅ works |
+| Credit ledger: reserve → settle → release/refund, idempotent, reconciles | ✅ works |
+| Retries (bounded), fail-over, no retry after timeout, auto-refund, stale-job recovery | ✅ works |
+| Kill switch, plan gating, spend caps, concurrency caps (admin, audited) | ✅ works |
+| Publish approval gate, per-user isolation, encrypted provider keys | ✅ works |
+| **Real** video/image from Leonardo | ⚠️ adapter built, **not yet run with a live key** |
+| **Real** voice (ElevenLabs) | ⚠️ adapter built, not run with a key |
+| Music | ⚠️ synthesized bed only — no external music API |
+| Razorpay payments | ⚠️ built, never run with live keys |
+| MFA for admins · growth/marketing agents · cross-project memory · CDN storage | ❌ not built |
 
-- **Professional landing page** — hero, tool showcase, features, pricing, CTA.
-- **Auth** — register / login / logout with hashed passwords and JWT sessions;
-  protected `/dashboard` routes via middleware.
-- **Creator dashboard** — overview with stats, Text-to-Video, Text-to-Image,
-  a unified gallery, billing/credits and profile settings.
-- **Credit system** — each generation estimates and deducts credits; balance is
-  reflected live in the UI.
-- **Mock mode** — with no `LEONARDO_API_KEY`, generations return clearly-labelled
-  demo media so the whole panel works out of the box.
+The **Compliance** page in the admin panel shows this live: it runs a real
+self-test and assigns PASS / PARTIAL / MISSING / UNVERIFIED from evidence.
 
-## Getting started
+## Run locally
 
 ```bash
 pnpm install
-cp .env.example .env.local   # fill in MONGODB_URI (and optionally LEONARDO_API_KEY)
+cp .env.example .env.local     # set MONGODB_URI, JWT_SECRET
 pnpm dev
 ```
 
-Open http://localhost:3000.
+Without provider keys the studio runs on the **demo engine** (generated gradient
+clips, clearly labelled "Demo") so everything can be tried end to end.
 
-- Sign up to get **150 free credits**.
-- Generate from **Text to Video** / **Text to Image**.
-- Without a Leonardo key the app runs in **Demo mode** (placeholder media).
+## FFmpeg (required to assemble videos)
 
-## Notes & next steps
+Locally: `apt install ffmpeg` / `brew install ffmpeg`.
 
-- **Audio** generation is a "coming soon" placeholder — Leonardo does not expose
-  an audio API. Wire it to a dedicated provider (e.g. ElevenLabs) later.
-- **Video endpoint** params follow Leonardo's v1 REST shape; confirm against the
-  current docs (Motion 2.0 / Seedance) before production.
-- **Payments** (Razorpay) and the **admin panel** are intentionally out of scope
-  for this slice.
+On shared hosting (no root), drop a static build next to the app:
+
+```bash
+mkdir -p ~/lumina/bin && cd ~/lumina/bin
+curl -L https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o ff.tar.xz
+tar -xJf ff.tar.xz --strip-components=1 --wildcards '*/ffmpeg' '*/ffprobe' && rm ff.tar.xz
+chmod +x ffmpeg ffprobe && ./ffmpeg -version | head -1
+```
+
+`./bin` is git-ignored, so deploys leave it alone. Check **Admin → System health**:
+it reports whether FFmpeg and storage are available. Every FFmpeg call runs
+single-threaded to fit shared-host process limits.
+
+## Production build
+
+```bash
+npm install --include=dev
+npx next build --webpack      # `pnpm build` / `npm run build` already does this
+```
+
+`next.config.ts` sets `experimental.cpus = 1` and the build uses webpack
+(Turbopack's native bindings aren't available on the shared host).
+
+## Super Admin (`/admin`)
+
+First login seeds the default super admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
+(defaults `admin@aivideocreat.live` / `admin12345` — **change them**). Sub-admins get
+only the sections you tick.
+
+| Section | Purpose |
+| --- | --- |
+| Models & kill switch | Per-model price, plan access, priority, on/off — no deploy, reason required, audited |
+| Job ledger / Credit ledger | Every job and every credit movement; one-click reconciliation |
+| Agents | Roles → services mapping, import the blueprint's 60-role list, execution log |
+| Approvals | Review and approve videos before public sharing |
+| Economics | Revenue, GST/gateway fees, provider spend, contribution — by plan and model |
+| System health | Live checks, backup export, stale-job recovery |
+| Compliance | Self-test + feature-by-feature matrix, CSV export |
+| API Keys | Leonardo / ElevenLabs / Razorpay — stored **encrypted**, editable without redeploy |
+
+## Environment variables
+
+See [`.env.example`](.env.example). Provider keys can be set from the admin panel
+instead of the environment; the panel value wins.

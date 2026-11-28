@@ -68,7 +68,7 @@ export default function AdminLoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@aivideocreat.live"
+                  placeholder="admin@aioxo.in"
                   autoComplete="username"
                   required
                   className="w-full rounded-xl border border-line bg-base/60 py-3 pl-10 pr-4 text-sm text-ink placeholder:text-faint outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"

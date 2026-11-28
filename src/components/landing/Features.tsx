@@ -22,7 +22,7 @@ const features = [
   {
     icon: Layers,
     title: "Project memory",
-    desc: "Lumina remembers your characters, style and references across every scene and session.",
+    desc: "aioxo remembers your characters, style and references across every scene and session.",
   },
   {
     icon: ShieldCheck,
@@ -49,7 +49,7 @@ export function Features() {
         <SectionHeading
           eyebrow="Built to feel human"
           title="The craft behind every frame"
-          subtitle="Lumina isn't a thin wrapper over an API. It's a production studio with the judgment of a creative director built in."
+          subtitle="aioxo isn't a thin wrapper over an API. It's a production studio with the judgment of a creative director built in."
         />
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

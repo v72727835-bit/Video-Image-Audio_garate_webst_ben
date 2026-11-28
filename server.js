@@ -9,6 +9,6 @@ const handle = app.getRequestHandler();
 
 app.prepare().then(() => {
   createServer((req, res) => handle(req, res)).listen(port, () => {
-    console.log(`> Lumina Studio ready on port ${port}`);
+    console.log(`> aioxo ready on port ${port}`);
   });
 });

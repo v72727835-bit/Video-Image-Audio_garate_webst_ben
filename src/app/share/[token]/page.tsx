@@ -17,7 +17,7 @@ async function getShared(token: string) {
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const p = await getShared(token);
-  return { title: p ? `${p.title} — aivideocreat` : "Not found", robots: { index: false } };
+  return { title: p ? `${p.title} — aioxo` : "Not found", robots: { index: false } };
 }
 
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
@@ -37,7 +37,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <video src={`/api/share/${token}`} controls playsInline preload="metadata" className="max-h-[70vh] w-full bg-black object-contain" />
           <div className="p-5">
             <h1 className="font-display text-xl font-bold text-ink">{p.title}</h1>
-            <p className="mt-1 text-sm text-muted">Made with aivideocreat</p>
+            <p className="mt-1 text-sm text-muted">Made with aioxo</p>
           </div>
         </div>
       </div>

@@ -27,7 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const page = await getPage(slug);
-  return { title: page ? `${page.title} — aivideocreat` : "Page not found" };
+  return { title: page ? `${page.title} — aioxo` : "Page not found" };
 }
 
 export default async function DynamicPage({

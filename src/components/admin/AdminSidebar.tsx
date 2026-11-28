@@ -39,7 +39,7 @@ export function AdminSidebar({
           <ShieldCheck className="h-5 w-5" />
         </span>
         <div>
-          <p className="font-display text-sm font-bold leading-tight text-ink">aivideocreat</p>
+          <p className="font-display text-sm font-bold leading-tight text-ink">aioxo</p>
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-light">
             {role === "super" ? "Super Admin" : "Admin panel"}
           </p>

@@ -73,7 +73,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-line pt-6 sm:flex-row">
           <p className="text-xs text-faint">
-            © {new Date().getFullYear()} aivideocreat. All rights reserved.
+            © {new Date().getFullYear()} aioxo. All rights reserved.
           </p>
           <p className="text-xs text-faint">
             Crafted for creators · Video, image &amp; audio generation

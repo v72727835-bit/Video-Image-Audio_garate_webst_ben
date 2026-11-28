@@ -62,7 +62,7 @@ export default function BillingPage() {
         amount: data.amount,
         currency: data.currency,
         order_id: data.orderId,
-        name: "aivideocreat",
+        name: "aioxo",
         description: `${data.plan.name} plan`,
         prefill: { name: data.user.name, email: data.user.email },
         theme: { color: "#8b5cf6" },

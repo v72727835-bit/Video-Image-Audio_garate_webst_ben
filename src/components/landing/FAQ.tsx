@@ -4,7 +4,7 @@ import { SectionHeading } from "./ToolsShowcase";
 const faqs = [
   {
     q: "How does the generation pipeline work?",
-    a: "You write a prompt, and Lumina's Director AI plans the scene, configures subject, style and camera, routes to the best model, and renders your output — all visualised as a live node graph so you stay in control.",
+    a: "You write a prompt, and aioxo's Director AI plans the scene, configures subject, style and camera, routes to the best model, and renders your output — all visualised as a live node graph so you stay in control.",
   },
   {
     q: "What can I create?",

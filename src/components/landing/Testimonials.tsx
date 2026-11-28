@@ -9,7 +9,7 @@ const quotes = [
     seed: "t1",
   },
   {
-    text: "We replaced three tools with Lumina. Credits are transparent, the output is cinematic, and clients think we hired a studio.",
+    text: "We replaced three tools with aioxo. Credits are transparent, the output is cinematic, and clients think we hired a studio.",
     name: "Daniel Osei",
     role: "Creative director, Fold",
     seed: "t2",
@@ -28,7 +28,7 @@ export function Testimonials() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <SectionHeading
           eyebrow="Loved by creators"
-          title="Studios ship faster with Lumina"
+          title="Studios ship faster with aioxo"
         />
         <div className="mt-14 grid gap-5 lg:grid-cols-3">
           {quotes.map((q) => (

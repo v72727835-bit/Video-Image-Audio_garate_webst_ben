@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthForm } from "@/components/auth/AuthForm";
 
-export const metadata: Metadata = { title: "Create account — Lumina Studio" };
+export const metadata: Metadata = { title: "Create account — aioxo" };
 
 export default function SignupPage() {
   return (

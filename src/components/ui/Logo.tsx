@@ -24,7 +24,7 @@ export function Logo({
       </span>
       {!compact && (
         <span className="font-display text-[1.15rem] font-bold tracking-tight text-ink">
-          aivideo<span className="text-brand-light">creat</span>
+          aio<span className="text-brand-light">xo</span>
         </span>
       )}
     </Link>

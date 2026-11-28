@@ -128,7 +128,7 @@ export function GenerationGraph({
       {/* chrome bar */}
       <div className="flex items-center justify-between border-b border-line bg-base/80 px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2 text-ink-soft">
-          <span className="font-display font-semibold tracking-wide text-ink">LUMINA ENGINE</span>
+          <span className="font-display font-semibold tracking-wide text-ink">AIOXO ENGINE</span>
           <span className="text-faint">/ pipeline</span>
         </div>
         <div className="flex items-center gap-2">

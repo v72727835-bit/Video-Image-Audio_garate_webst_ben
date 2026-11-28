@@ -5,7 +5,7 @@ export default function VideoPage() {
     <PromptStudio
       kind="video"
       title="Text to Video"
-      description="Describe a scene and Lumina renders a cinematic clip with motion, lighting and mood."
+      description="Describe a scene and aioxo renders a cinematic clip with motion, lighting and mood."
     />
   );
 }

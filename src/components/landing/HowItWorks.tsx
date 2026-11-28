@@ -11,7 +11,7 @@ const steps = [
   {
     icon: Sparkles,
     step: "02",
-    title: "Lumina directs the shot",
+    title: "aioxo directs the shot",
     desc: "The Intelligent Brain plans the scene, routes to the best model and renders your result.",
   },
   {

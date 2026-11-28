@@ -23,7 +23,7 @@ export default function AudioPage() {
             Audio generation is on the way
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-            Leonardo focuses on image and video. We&apos;re wiring Lumina to a
+            Leonardo focuses on image and video. We&apos;re wiring aioxo to a
             dedicated voice &amp; music engine so you can score and narrate your
             creations right here. Want to be first in line?
           </p>

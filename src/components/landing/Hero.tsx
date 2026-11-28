@@ -61,7 +61,7 @@ export function Hero() {
             transition={{ duration: 0.6, delay: 0.12 }}
             className="mx-auto mt-6 max-w-xl text-base text-muted sm:text-lg"
           >
-            Turn a single line of text into studio-grade video and images. Lumina
+            Turn a single line of text into studio-grade video and images. aioxo
             Studio is the creative engine for filmmakers, marketers and
             storytellers who refuse to look generic.
           </motion.p>

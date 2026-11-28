@@ -10,7 +10,7 @@ const ADMIN_COOKIE = "lumina_admin";
 const MAX_AGE = 60 * 60 * 24 * 3; // 3 days
 
 // Default super-admin, seeded on first use. Override with env on the server.
-const DEFAULT_EMAIL = (process.env.ADMIN_EMAIL || "admin@aivideocreat.live").toLowerCase();
+const DEFAULT_EMAIL = (process.env.ADMIN_EMAIL || "admin@aioxo.in").toLowerCase();
 const DEFAULT_PASSWORD = process.env.ADMIN_PASSWORD || "admin12345";
 
 export interface AdminSession {

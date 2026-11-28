@@ -1,4 +1,4 @@
-# aivideocreat — AI video, image & audio studio
+# aioxo — AI video, image & audio studio
 
 A Next.js 16 + MongoDB app: a public site, a creator dashboard, and a Super Admin
 panel. Creators turn a brief into an **editable script and storyboard**, render
@@ -48,7 +48,7 @@ Locally: `apt install ffmpeg` / `brew install ffmpeg`.
 On shared hosting (no root), drop a static build next to the app:
 
 ```bash
-mkdir -p ~/lumina/bin && cd ~/lumina/bin
+mkdir -p <app-dir>/bin && cd <app-dir>/bin   # e.g. /var/www/aioxo/bin
 curl -L https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o ff.tar.xz
 tar -xJf ff.tar.xz --strip-components=1 --wildcards '*/ffmpeg' '*/ffprobe' && rm ff.tar.xz
 chmod +x ffmpeg ffprobe && ./ffmpeg -version | head -1
@@ -71,7 +71,7 @@ npx next build --webpack      # `pnpm build` / `npm run build` already does this
 ## Super Admin (`/admin`)
 
 First login seeds the default super admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
-(defaults `admin@aivideocreat.live` / `admin12345` — **change them**). Sub-admins get
+(defaults `admin@aioxo.in` / `admin12345` — **change them**). Sub-admins get
 only the sections you tick.
 
 | Section | Purpose |

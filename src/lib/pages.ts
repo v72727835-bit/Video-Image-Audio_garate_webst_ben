@@ -4,7 +4,7 @@ export interface PageContent {
   content: string; // markdown
 }
 
-const brand = "aivideocreat";
+const brand = "aioxo";
 
 // Default content for every footer page. Admins can override any of these from
 // the panel; the public page shows the DB version when present, else these.
@@ -37,7 +37,7 @@ export const DEFAULT_PAGES: PageContent[] = [
   {
     slug: "careers",
     title: "Careers",
-    content: `# Careers\n\nWe're a small team building big things. If you love AI, design and film, we'd love to hear from you.\n\nEmail your portfolio to **careers@aivideocreat.live**.`,
+    content: `# Careers\n\nWe're a small team building big things. If you love AI, design and film, we'd love to hear from you.\n\nEmail your portfolio to **careers@aioxo.in**.`,
   },
   {
     slug: "blog",
@@ -47,7 +47,7 @@ export const DEFAULT_PAGES: PageContent[] = [
   {
     slug: "contact",
     title: "Contact",
-    content: `# Contact us\n\nWe'd love to help.\n\n- **Support** — support@aivideocreat.live\n- **Sales** — sales@aivideocreat.live\n\nWe usually reply within one business day.`,
+    content: `# Contact us\n\nWe'd love to help.\n\n- **Support** — support@aioxo.in\n- **Sales** — sales@aioxo.in\n\nWe usually reply within one business day.`,
   },
   {
     slug: "documentation",
@@ -72,7 +72,7 @@ export const DEFAULT_PAGES: PageContent[] = [
   {
     slug: "privacy",
     title: "Privacy policy",
-    content: `# Privacy policy\n\nWe respect your privacy. We collect only what we need to run the service and never sell your data.\n\n## What we store\n\n- Your account details\n- Your creations and prompts\n- Usage needed for billing\n\nContact **privacy@aivideocreat.live** for any request.`,
+    content: `# Privacy policy\n\nWe respect your privacy. We collect only what we need to run the service and never sell your data.\n\n## What we store\n\n- Your account details\n- Your creations and prompts\n- Usage needed for billing\n\nContact **privacy@aioxo.in** for any request.`,
   },
   {
     slug: "terms",

@@ -30,7 +30,7 @@ export function AuthShell({
           <div className="max-w-md">
             <Quote className="h-8 w-8 text-brand-light/70" />
             <p className="font-display mt-4 text-2xl font-medium leading-snug text-ink">
-              &ldquo;Lumina turned my rough script into a finished trailer in an
+              &ldquo;aioxo turned my rough script into a finished trailer in an
               afternoon. It doesn&apos;t feel like a tool — it feels like a crew.&rdquo;
             </p>
             <div className="mt-5 flex items-center gap-3">

@@ -17,17 +17,17 @@ const sora = Sora({
 });
 
 export const metadata: Metadata = {
-  title: "Lumina Studio — Cinematic AI Video, Image & Audio Generation",
+  title: "aioxo — Cinematic AI Video, Image & Audio Generation",
   description:
-    "Turn a single line of text into studio-grade video, images and sound. Lumina Studio is the creative engine for filmmakers, marketers and storytellers.",
+    "Turn a single line of text into studio-grade video, images and sound. aioxo is the creative engine for filmmakers, marketers and storytellers.",
   keywords: [
     "AI video generator",
     "text to video",
     "AI image generator",
-    "Lumina Studio",
+    "aioxo",
   ],
   openGraph: {
-    title: "Lumina Studio — Cinematic AI Generation",
+    title: "aioxo — Cinematic AI Generation",
     description: "Turn text into studio-grade video, images and sound.",
     type: "website",
   },

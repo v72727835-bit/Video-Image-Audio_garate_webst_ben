@@ -111,7 +111,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       </Button>
 
       <p className="pt-1 text-center text-sm text-muted">
-        {isSignup ? "Already have an account? " : "New to Lumina? "}
+        {isSignup ? "Already have an account? " : "New to aioxo? "}
         <Link
           href={isSignup ? "/login" : "/signup"}
           className="font-medium text-brand-light hover:text-brand"

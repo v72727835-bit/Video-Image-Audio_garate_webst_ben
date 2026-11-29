@@ -1,23 +1,142 @@
+import fs from "fs";
+import mongoose from "mongoose";
 import { NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import { User } from "@/models/User";
+import { Generation } from "@/models/Generation";
+import { GenerationJob } from "@/models/GenerationJob";
 import { getSession } from "@/lib/auth";
+import { getKey } from "@/lib/keys";
+import { routeModels, estimateCredits, creditsFor, runRouted, attemptsOf } from "@/lib/providers";
+import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs, JobError } from "@/lib/jobs";
+import { errorResponse } from "@/lib/http";
+import { toGeneration } from "@/lib/serialize";
+import { audioFile } from "@/lib/storage";
+import { makeMusic } from "@/lib/media";
+import { synthesizeSpeech, narrationSeconds } from "@/lib/voice";
 
-/**
- * Audio generation placeholder.
- *
- * Leonardo.ai does not currently expose an audio-generation API. This endpoint
- * intentionally returns 501 so the UI can show an honest "coming soon" state.
- * Wire this to a dedicated audio provider (e.g. ElevenLabs) when available.
- */
-export async function POST() {
+export const maxDuration = 120;
+
+const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
+const MAX_CHARS = 2500;
+
+export async function POST(req: Request) {
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: "Please sign in to generate." }, { status: 401 });
+
+  let jobId: string | null = null;
+  let file = "";
+  try {
+    const body = await req.json();
+    const kind: "voice" | "music" = body.kind === "music" ? "music" : "voice";
+    const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined;
+
+    let text = "";
+    let seconds = 0;
+    let mood = "cinematic";
+    if (kind === "voice") {
+      text = String(body.text || "").trim();
+      if (text.length < 3) return NextResponse.json({ error: "Write the text you want narrated." }, { status: 400 });
+      if (text.length > MAX_CHARS) {
+        return NextResponse.json({ error: `Keep it under ${MAX_CHARS} characters per voice-over.` }, { status: 400 });
+      }
+      seconds = narrationSeconds(text);
+    } else {
+      mood = MOODS.includes(body.mood) ? body.mood : "cinematic";
+      seconds = Math.max(5, Math.min(60, Math.round(Number(body.seconds) || 20)));
+      text = `${mood} music, ${seconds}s`;
+    }
+
+    await connectDB();
+    await recoverStaleJobs();
+    const user = await User.findById(session.id);
+    if (!user) return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+
+    let models = await routeModels({ task: kind, plan: user.plan });
+    if (kind === "voice") {
+      models = models.filter((m) => m.provider === "elevenlabs");
+      if (!models.length) {
+        throw new JobError(
+          "Voice-over needs an ElevenLabs key. Ask the admin to add it under API Keys.",
+          503,
+          "no_voice_provider"
+        );
+      }
+    }
+    const estimate = estimateCredits(models, seconds);
+
+    const { job, duplicate } = await startJob({
+      userId: session.id,
+      task: kind,
+      estimate,
+      provider: models[0].provider,
+      modelKey: models[0].key,
+      idempotencyKey,
+    });
+    jobId = String(job._id);
+
+    if (duplicate) {
+      const gid = (job.meta as { generationId?: string } | undefined)?.generationId;
+      if (job.status === "succeeded" && gid) {
+        const gen = await Generation.findById(gid);
+        const fresh = await User.findById(session.id).select("credits");
+        if (gen) return NextResponse.json({ generation: toGeneration(gen), credits: fresh?.credits ?? 0 });
+      }
+      return NextResponse.json({ error: "This request is already being processed.", code: "duplicate" }, { status: 409 });
+    }
+
+    const genId = new mongoose.Types.ObjectId();
+    file = audioFile(session.id, `${genId}.${kind === "voice" ? "mp3" : "m4a"}`);
+
+    const routed = await runRouted({
+      models,
+      maxAttempts: job.maxAttempts,
+      timeoutMs: 110_000,
+      beat: () => heartbeat(jobId!),
+      run: async () => {
+        if (kind === "voice") {
+          const key = await getKey("ELEVENLABS_API_KEY");
+          const voiceId = (await getKey("ELEVENLABS_VOICE_ID")) || "21m00Tcm4TlvDq8ikWAM";
+          await synthesizeSpeech(text, file, key, voiceId);
+        } else {
+          await makeMusic(file, { duration: seconds, mood });
+        }
+      },
+    });
+
+    const fin = await finishJob(jobId, {
+      actualCredits: creditsFor(routed.model, seconds),
+      attempts: routed.attempts,
+      latencyMs: routed.latencyMs,
+      modelKey: routed.model.key,
+      provider: routed.model.provider,
+      fallbackFrom: routed.fallbackFrom,
+    });
+
+    const gen = await Generation.create({
+      _id: genId,
+      user: user._id,
+      kind: "audio",
+      prompt: kind === "voice" ? text : `Music · ${mood} · ${seconds}s`,
+      model: routed.model.name,
+      duration: seconds,
+      status: "completed",
+      outputs: [`/api/audio/${genId}`],
+      creditsUsed: fin.actualCredits,
+      mock: routed.model.provider === "mock",
+    });
+    await GenerationJob.updateOne({ _id: jobId }, { $set: { meta: { generationId: String(gen._id) } } });
+
+    const fresh = await User.findById(session.id).select("credits");
+    return NextResponse.json({ generation: toGeneration(gen), credits: fresh?.credits ?? 0 });
+  } catch (err) {
+    if (file) fs.rmSync(file, { force: true });
+    if (jobId) {
+      const j = await GenerationJob.findById(jobId).select("status");
+      if (j && j.status === "running") {
+        await failJob(jobId, err instanceof Error ? err.message : "Generation failed", attemptsOf(err));
+      }
+    }
+    return errorResponse(err);
   }
-  return NextResponse.json(
-    {
-      error:
-        "Audio generation is coming soon. It will connect to a dedicated voice/music provider.",
-    },
-    { status: 501 }
-  );
 }

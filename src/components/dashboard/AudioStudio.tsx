@@ -1,0 +1,233 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Mic, Music2, Loader2, Wand2, AlertCircle, Download, Info } from "lucide-react";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { setCredits } from "@/store/slices/authSlice";
+import type { Generation } from "@/store/slices/studioSlice";
+import { cn } from "@/lib/cn";
+
+type Mode = "voice" | "music";
+const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
+const LENGTHS = [10, 20, 30, 60];
+const MAX_CHARS = 2500;
+const narrationSeconds = (t: string) =>
+  Math.max(2, Math.ceil(t.trim().split(/\s+/).filter(Boolean).length / 2.5));
+
+export function AudioStudio() {
+  const dispatch = useAppDispatch();
+  const user = useAppSelector((s) => s.auth.user);
+
+  const [mode, setMode] = useState<Mode>("voice");
+  const [text, setText] = useState("");
+  const [mood, setMood] = useState("cinematic");
+  const [seconds, setSeconds] = useState(20);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<Generation[]>([]);
+  const [quote, setQuote] = useState<{ credits: number; model: string; provider: string } | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const units = mode === "voice" ? narrationSeconds(text || "x") : seconds;
+
+  const load = useCallback(async () => {
+    const r = await fetch("/api/generations?kind=audio");
+    if (r.ok) setItems((await r.json()).items);
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/estimate?task=${mode}&units=${units}`)
+      .then(async (r) => ({ ok: r.ok, d: await r.json() }))
+      .then(({ ok, d }) => {
+        if (!live) return;
+        setQuote(ok ? d : null);
+        setQuoteError(ok ? null : d.error || null);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mode, units, user?.plan]);
+
+  const noVoice = mode === "voice" && quote?.provider === "mock";
+  const canGo =
+    !busy && !!quote && !noVoice && (mode === "music" || (text.trim().length >= 3 && text.length <= MAX_CHARS));
+
+  async function generate() {
+    if (!canGo) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/generate/audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: mode,
+          text,
+          mood,
+          seconds,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Generation failed");
+      dispatch(setCredits(d.credits));
+      setItems((p) => [d.generation, ...p]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Generation failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tabBtn = (m: Mode, label: string, Icon: typeof Mic) => (
+    <button
+      onClick={() => setMode(m)}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-all",
+        mode === m ? "bg-gradient-to-r from-brand-light to-indigo text-white" : "text-muted hover:text-ink-soft"
+      )}
+    >
+      <Icon className="h-4 w-4" /> {label}
+    </button>
+  );
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Voice &amp; Music</h1>
+        <p className="mt-1.5 text-sm text-muted">Narration and a music bed to finish your story.</p>
+      </div>
+
+      <div className="card p-5 sm:p-6">
+        <div className="inline-flex gap-1 rounded-full border border-line bg-surface p-1">
+          {tabBtn("voice", "Voice-over", Mic)}
+          {tabBtn("music", "Music", Music2)}
+        </div>
+
+        {mode === "voice" ? (
+          <div className="mt-5">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={5}
+              maxLength={MAX_CHARS}
+              placeholder="Type or paste the script you want narrated…"
+              className="w-full resize-none rounded-xl border border-line bg-base/60 p-4 text-sm text-ink placeholder:text-faint outline-none transition-colors focus:border-brand/50 focus:ring-2 focus:ring-brand/15"
+            />
+            <p className="mt-1.5 text-right text-xs text-faint">
+              {text.length}/{MAX_CHARS} · about {narrationSeconds(text || "x")}s of speech
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap gap-6">
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Mood</p>
+              <div className="flex flex-wrap gap-1.5">
+                {MOODS.map((m) => (
+                  <Chip key={m} active={mood === m} onClick={() => setMood(m)}>
+                    {m}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Length</p>
+              <div className="flex gap-1.5">
+                {LENGTHS.map((l) => (
+                  <Chip key={l} active={seconds === l} onClick={() => setSeconds(l)}>
+                    {l}s
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            <p className="flex max-w-md items-start gap-2 text-xs text-muted">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+              This is a generated ambient pad — a simple background bed, not a composed song. An AI music
+              provider has not been connected yet.
+            </p>
+          </div>
+        )}
+
+        {noVoice && (
+          <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber/30 bg-amber/10 px-3 py-2 text-sm text-amber">
+            <AlertCircle className="h-4 w-4 shrink-0" /> Voice-over needs an ElevenLabs key. The admin can add it under
+            API Keys.
+          </p>
+        )}
+
+        <div className="mt-5 flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-xs text-muted">
+            Cost <span className="font-semibold text-ink-soft">{quote && !noVoice ? `${quote.credits} cr` : "—"}</span>
+            {quote && !noVoice && <span className="ml-1.5 text-faint">· {quote.model}</span>}
+          </span>
+          <button
+            onClick={generate}
+            disabled={!canGo}
+            className="btn-sheen inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-light via-brand to-indigo px-6 text-sm font-medium text-white shadow-[0_10px_30px_-10px_rgba(139,92,246,0.9)] transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+          >
+            {busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Generating…
+              </>
+            ) : (
+              <>
+                <Wand2 className="h-4 w-4" /> Generate {mode === "voice" ? "voice-over" : "music"}
+              </>
+            )}
+          </button>
+        </div>
+
+        {(error || quoteError) && !noVoice && (
+          <p className="mt-4 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+            <AlertCircle className="h-4 w-4 shrink-0" /> {error || quoteError}
+          </p>
+        )}
+        {user && <p className="mt-3 text-xs text-faint">Balance: {user.credits.toLocaleString()} credits</p>}
+      </div>
+
+      <div>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-faint">Your audio</h2>
+        {items.length === 0 ? (
+          <div className="card px-6 py-10 text-center text-sm text-muted">Nothing yet — generate your first clip above.</div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {items.map((g) => (
+              <div key={g._id} className="card p-4">
+                <p className="line-clamp-2 text-sm text-ink-soft">{g.prompt}</p>
+                {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                <audio controls preload="none" src={g.outputs[0]} className="mt-3 w-full" />
+                <div className="mt-3 flex items-center justify-between text-xs text-faint">
+                  <span>
+                    {g.model} · {g.creditsUsed ?? 0} cr · {new Date(g.createdAt).toLocaleDateString()}
+                  </span>
+                  <a href={`${g.outputs[0]}?download=1`} className="inline-flex items-center gap-1 text-brand-light hover:text-brand">
+                    <Download className="h-3.5 w-3.5" /> Save
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "rounded-lg border px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+        active ? "border-brand/50 bg-brand/15 text-brand-light" : "border-line bg-surface text-muted hover:text-ink-soft"
+      )}
+    >
+      {children}
+    </button>
+  );
+}

@@ -11,6 +11,7 @@ const tabs: { key: GenKind | "all"; label: string }[] = [
   { key: "all", label: "All" },
   { key: "video", label: "Videos" },
   { key: "image", label: "Images" },
+  { key: "audio", label: "Audio" },
 ];
 
 export default function GalleryPage() {

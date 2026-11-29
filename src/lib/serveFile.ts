@@ -4,6 +4,8 @@ import { Readable } from "stream";
 const TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".srt": "text/plain; charset=utf-8",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
 };
 
 /** Stream a file with HTTP Range support so browsers can seek inside videos. */

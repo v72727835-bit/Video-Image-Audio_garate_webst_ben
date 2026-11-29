@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { synthesizeSpeech } from "./voice";
 import fs from "fs";
 import crypto from "crypto";
 import { connectDB } from "./db";
@@ -351,14 +352,8 @@ async function ensureVoice(project: any, userId: string, plan: string): Promise<
           run: async () => {
             parts.length = 0;
             for (const s of project.scenes) {
-              const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
-                method: "POST",
-                headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
-                body: JSON.stringify({ text: s.narration, model_id: "eleven_multilingual_v2" }),
-              });
-              if (!res.ok) throw new ProviderError(`ElevenLabs ${res.status}`, res.status >= 500 || res.status === 429);
               const p = projectFile(pid, `voice_${s.sid}.mp3`);
-              fs.writeFileSync(p, Buffer.from(await res.arrayBuffer()));
+              await synthesizeSpeech(s.narration, p, key, voiceId);
               parts.push(p);
             }
             await buildNarrationTrack(parts, project.scenes.map((s: any) => s.duration), full);

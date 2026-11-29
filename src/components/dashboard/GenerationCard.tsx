@@ -1,10 +1,11 @@
 "use client";
 
-import { Download, Clapperboard, ImageIcon, Clock } from "lucide-react";
+import { Download, Clapperboard, ImageIcon, Clock, AudioLines } from "lucide-react";
 import type { Generation } from "@/store/slices/studioSlice";
 
 export function GenerationCard({ gen }: { gen: Generation }) {
   const isVideo = gen.kind === "video";
+  const isAudio = gen.kind === "audio";
   const time = new Date(gen.createdAt).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -15,7 +16,13 @@ export function GenerationCard({ gen }: { gen: Generation }) {
   return (
     <div className="card overflow-hidden">
       <div className="relative">
-        {isVideo ? (
+        {isAudio ? (
+          <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-surface px-4">
+            <AudioLines className="h-8 w-8 text-accent" />
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+            <audio controls preload="none" src={gen.outputs[0]} className="w-full" />
+          </div>
+        ) : isVideo ? (
           <video
             src={gen.outputs[0]}
             poster={gen.thumbnail || undefined}
@@ -43,8 +50,8 @@ export function GenerationCard({ gen }: { gen: Generation }) {
           </div>
         )}
         <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
-          {isVideo ? <Clapperboard className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
-          {isVideo ? "Video" : "Image"}
+          {isAudio ? <AudioLines className="h-3 w-3" /> : isVideo ? <Clapperboard className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
+          {isAudio ? "Audio" : isVideo ? "Video" : "Image"}
         </span>
         {gen.mock && (
           <span className="absolute right-3 top-3 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-accent ring-1 ring-accent/30">

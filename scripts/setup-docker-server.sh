@@ -8,8 +8,14 @@ cd "$APP_DIR" || exit 1
 [ -f .env ] || { echo "Missing $APP_DIR/.env — the app's secrets file must exist first."; exit 1; }
 
 echo "== 1. Docker"
-if ! command -v docker >/dev/null 2>&1; then
-  curl -fsSL https://get.docker.com | sh || { echo "Docker install failed"; exit 1; }
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com | sh || true
+  if ! command -v docker >/dev/null 2>&1 || ! dpkg -s docker-compose-plugin >/dev/null 2>&1; then
+    # Older Ubuntu (e.g. 20.04): the convenience script asks for a package that does not
+    # exist there, but it has already added Docker's apt repo — install just what we need.
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin \
+      || { echo "Docker install failed"; exit 1; }
+  fi
 fi
 systemctl enable --now docker >/dev/null 2>&1
 docker compose version || { echo "docker compose plugin missing"; exit 1; }

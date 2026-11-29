@@ -58,7 +58,33 @@ chmod +x ffmpeg ffprobe && ./ffmpeg -version | head -1
 it reports whether FFmpeg and storage are available. Every FFmpeg call runs
 single-threaded to fit shared-host process limits.
 
-## Production build
+## Deploy with Docker (VPS) + auto-deploy
+
+The image (`Dockerfile`) contains the app and FFmpeg. `docker-compose.yml` runs it next
+to the MongoDB already installed on the server and reads secrets from the server's own
+`.env` (never committed). Generated videos/audio live in the `aioxo_storage` volume, so
+redeploys never wipe them.
+
+One-time setup on the server (installs Docker, moves the app from pm2 to Docker and
+rolls back to pm2 if the new container is not healthy, then turns on auto-deploy):
+
+```bash
+cd /var/www/aioxo && git fetch -q origin main && git reset -q --hard origin/main
+bash scripts/setup-docker-server.sh
+```
+
+After that, every push to `main` goes live by itself: a cron job runs
+`scripts/autodeploy.sh` every 2 minutes, builds a new image, swaps the container, and
+**rolls back automatically** if the new version does not become healthy. A commit that
+fails to build is not retried until a newer commit arrives.
+
+```bash
+tail -f /var/log/aioxo-deploy.log          # deploy log
+docker logs -f aioxo                       # app log
+FORCE=1 bash /var/www/aioxo/scripts/autodeploy.sh   # redeploy now
+```
+
+## Production build (without Docker)
 
 ```bash
 npm install --include=dev

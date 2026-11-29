@@ -26,7 +26,7 @@ export const AGENT_ROLES: AgentRoleDef[] = [
   { key: "credit_controller", name: "Credit Controller", group: "production", service: "lib/credits.ts", status: "operational", note: "Reserve → settle → release/refund, idempotent, append-only ledger." },
   { key: "model_router", name: "Model Router", group: "production", service: "lib/providers.ts", status: "operational", note: "Picks the model by task, plan and availability; kill switch + circuit breaker." },
   { key: "scene_generator", name: "Scene Video Generator", group: "production", service: "lib/pipeline.ts", status: "operational", note: "Real Leonardo path is built but not yet proven with a live key; demo engine is proven." },
-  { key: "music_composer", name: "Music Composer", group: "production", service: "lib/media.ts", status: "partial", note: "Synthesized pad only. No external music API is integrated." },
+  { key: "music_composer", name: "Music Composer", group: "production", service: "lib/music.ts", status: "partial", note: "ElevenLabs text-to-music adapter is built but unproven without a key/paid plan; falls back to a synthesized pad." },
   { key: "voice_narrator", name: "Voice Narrator", group: "production", service: "lib/pipeline.ts", status: "partial", note: "ElevenLabs adapter is built but unproven without a key; demo mode uses captions." },
   { key: "subtitle_editor", name: "Subtitle Editor", group: "production", service: "lib/media.ts", status: "operational", note: "Builds an SRT and burns captions in (falls back to a separate .srt)." },
   { key: "video_assembler", name: "Video Assembler", group: "production", service: "lib/media.ts", status: "operational", note: "FFmpeg joins scenes, mixes audio and encodes the final MP4." },

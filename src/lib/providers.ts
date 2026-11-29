@@ -31,6 +31,7 @@ const DEFAULTS = [
   { key: "mock-video", provider: "mock", name: "Demo video engine", task: "video", tier: "budget", unit: "second", creditsPerUnit: 6, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 3, notes: "Demo only — generated gradient clips. Used only when no real provider key is configured." },
   { key: "elevenlabs-tts", provider: "elevenlabs", name: "ElevenLabs voice", task: "voice", tier: "standard", unit: "second", creditsPerUnit: 1, requiresKey: "ELEVENLABS_API_KEY", minPlan: "starter", priority: 10, qualityScore: 9 },
   { key: "mock-voice", provider: "mock", name: "Subtitles only (no voice)", task: "voice", tier: "budget", unit: "second", creditsPerUnit: 0, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 3, notes: "No voice is generated — captions are burned in instead." },
+  { key: "elevenlabs-music", provider: "elevenlabs", name: "ElevenLabs music", task: "music", tier: "standard", unit: "second", creditsPerUnit: 3, requiresKey: "ELEVENLABS_API_KEY", minPlan: "starter", priority: 10, qualityScore: 9, notes: "Text-to-music. The rate is a starting estimate — compare it with your ElevenLabs usage and adjust. Needs a paid ElevenLabs plan and a key allowed to use Music." },
   { key: "mock-music", provider: "mock", name: "Synth music bed", task: "music", tier: "budget", unit: "second", creditsPerUnit: 0.5, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 4, notes: "Generated ambient pad. No external music API is integrated yet." },
 ] as const;
 
@@ -62,6 +63,9 @@ export async function routeModels(opts: {
   task: Task;
   plan: string;
   tier?: string;
+  /** Music/voice only: a user whose plan does not include the real model gets the
+   *  basic built-in one (synth bed / captions) instead of an error. */
+  planFallback?: boolean;
 }): Promise<ModelLean[]> {
   await ensureModels();
   const all = (await ProviderModel.find({ task: opts.task }).sort({ priority: 1 }).lean()) as unknown as RoutableModel[];
@@ -71,13 +75,13 @@ export async function routeModels(opts: {
       if (m.requiresKey && (await getKey(m.requiresKey))) keys.add(m.requiresKey);
     }
   }
-  return pickModels(all, { plan: opts.plan, tier: opts.tier, keys });
+  return pickModels(all, { plan: opts.plan, tier: opts.tier, keys, planFallback: opts.planFallback });
 }
 
 /** The routing rules, as a pure function (so they can be tested in isolation). */
 export function pickModels(
   all: RoutableModel[],
-  opts: { plan: string; tier?: string; keys: Set<string> }
+  opts: { plan: string; tier?: string; keys: Set<string>; planFallback?: boolean }
 ): ModelLean[] {
   const rank = PLAN_RANK[opts.plan] ?? 0;
   const now = Date.now();
@@ -111,6 +115,7 @@ export function pickModels(
     );
   }
   if (realConfigured > 0) {
+    if (blockedByPlan > 0 && opts.planFallback && mocks.length) return mocks;
     if (blockedByPlan > 0) {
       throw new JobError(
         "Your current plan doesn't include the model for this task. Upgrade to continue.",

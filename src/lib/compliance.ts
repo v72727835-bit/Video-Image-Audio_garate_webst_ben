@@ -92,7 +92,7 @@ export async function computeMatrix() {
       : elevenKey
         ? { status: "UNVERIFIED", evidence: "ElevenLabs key is configured", gap: "No narration job has completed yet." }
         : { status: "PARTIAL", evidence: "Captions are burned in as a fallback", gap: "ElevenLabs adapter is built but no key is set, so no real voice has been produced." });
-  add("music", G2, "Music provider", { status: "PARTIAL", evidence: "A synthesized music bed is generated and mixed in", gap: "No external music-generation API is integrated; the bed is a simple synthesized pad." });
+  add("music", G2, "Music provider", { status: "PARTIAL", evidence: "Text-to-music adapter (ElevenLabs) is built; a synthesized bed is the tested fallback and is mixed in", gap: "The ElevenLabs music call has not been run with a live key and paid plan, so it is unproven." });
   add("routing", G2, "Model selection and routing (plan, availability, fail-over)", fromTests(["failover", "plan_gate", "demo_only_without_keys", "kill_switch"], "Routes by task, plan and availability; fails over; honours the kill switch"));
   add("retries", G2, "Retries and timeouts handled safely", fromTests(["bounded_retries", "no_blind_retry", "hard_not_retried"], "Retries are bounded; a timeout is never retried"));
   add("failure", G2, "Provider failures handled (clear error + refund)", fromTests(["provider_failure_refund", "refund_failed", "stale_recovery"], "Failed work is refunded and reported; orphaned jobs are recovered"));

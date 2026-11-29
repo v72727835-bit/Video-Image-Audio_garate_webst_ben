@@ -13,11 +13,11 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const t = url.searchParams.get("task");
     const task = t === "video" || t === "voice" || t === "music" ? t : "image";
-    const max = task === "voice" ? 300 : 60;
+    const max = task === "voice" ? 300 : task === "music" ? 120 : 60;
     const units = Math.max(1, Math.min(max, Number(url.searchParams.get("units")) || (task === "image" ? 4 : 5)));
     await connectDB();
     const user = await User.findById(session.id).select("plan credits");
-    const models = await routeModels({ task, plan: user?.plan || "free" });
+    const models = await routeModels({ task, plan: user?.plan || "free", planFallback: task === "voice" || task === "music" });
     return NextResponse.json({
       credits: estimateCredits(models, units),
       model: models[0].name,

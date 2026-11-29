@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { synthesizeSpeech } from "./voice";
+import { generateMusic } from "./music";
 import fs from "fs";
 import crypto from "crypto";
 import { connectDB } from "./db";
@@ -86,7 +87,7 @@ export async function estimateProject(project: any, plan: string, indexes?: numb
   let music = 0;
   let musicModel = "";
   if (project.music) {
-    const mm = await routeModels({ task: "music", plan });
+    const mm = await routeModels({ task: "music", plan, planFallback: true });
     musicModel = mm[0].name;
     const exists = fs.existsSync(projectFile(String(project._id), musicFileName(project)));
     music = exists ? 0 : estimateCredits(mm, secs);
@@ -94,7 +95,7 @@ export async function estimateProject(project: any, plan: string, indexes?: numb
   let voice = 0;
   let voiceModel = "";
   if (project.voice) {
-    const vm = await routeModels({ task: "voice", plan });
+    const vm = await routeModels({ task: "voice", plan, planFallback: true });
     voiceModel = vm[0].name;
     const exists = fs.existsSync(projectFile(String(project._id), voiceFileName(project)));
     voice = exists ? 0 : estimateCredits(vm, secs);
@@ -290,7 +291,7 @@ async function ensureMusic(project: any, userId: string, plan: string): Promise<
   const full = projectFile(String(project._id), name);
   if (fs.existsSync(full) && fileSize(full) > 1000) return full; // reuse — no second charge
 
-  const models = await routeModels({ task: "music", plan });
+  const models = await routeModels({ task: "music", plan, planFallback: true });
   const secs = totalSeconds(project);
   const estimate = estimateCredits(models, secs);
   const { job } = await startJob({
@@ -301,11 +302,16 @@ async function ensureMusic(project: any, userId: string, plan: string): Promise<
   const jobId = String(job._id);
   try {
     const routed = await step(
-      { userId, projectId: String(project._id), jobId, role: "music_composer", action: `${project.tone} pad, ${secs}s` },
+      { userId, projectId: String(project._id), jobId, role: "music_composer", action: `${models[0].provider === "mock" ? "synth bed" : "AI music"} · ${project.tone}, ${secs}s` },
       () =>
         runRouted({
           models, maxAttempts: job.maxAttempts, timeoutMs: 120_000, beat: () => heartbeat(jobId),
-          run: () => makeMusic(full, { duration: secs, mood: project.tone }),
+          run: (m) =>
+            generateMusic(m, full, {
+              seconds: secs,
+              mood: project.tone,
+              prompt: `${project.tone} instrumental background music, no vocals, for a short video titled "${String(project.title || "").slice(0, 80)}"`,
+            }),
         })
     );
     await finishJob(jobId, {
@@ -316,6 +322,20 @@ async function ensureMusic(project: any, userId: string, plan: string): Promise<
   } catch (e) {
     fs.rmSync(full, { force: true });
     await failJob(jobId, (e as Error).message, attemptsOf(e));
+    // The AI music call failed (and was refunded). The video should still get a
+    // background bed, so fall back to the free built-in synthesized one.
+    if (models[0].provider !== "mock") {
+      try {
+        await makeMusic(full, { duration: secs, mood: project.tone });
+        await logAgent({
+          userId, projectId: String(project._id), role: "music_composer", action: "fallback to synth bed",
+          status: "skipped", detail: `AI music failed: ${(e as Error).message}`,
+        });
+        return full;
+      } catch {
+        fs.rmSync(full, { force: true });
+      }
+    }
     return undefined; // the video can still ship without a music bed
   }
 }
@@ -323,7 +343,7 @@ async function ensureMusic(project: any, userId: string, plan: string): Promise<
 async function ensureVoice(project: any, userId: string, plan: string): Promise<string | undefined> {
   if (!project.voice) return undefined;
   const pid = String(project._id);
-  const models = await routeModels({ task: "voice", plan });
+  const models = await routeModels({ task: "voice", plan, planFallback: true });
   const real = models.find((m) => m.provider === "elevenlabs");
   if (!real) {
     await logAgent({ userId, projectId: pid, role: "voice_narrator", action: "narration", status: "skipped", detail: "No voice provider configured — captions only" });

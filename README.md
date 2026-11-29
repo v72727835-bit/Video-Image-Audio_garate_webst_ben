@@ -23,7 +23,7 @@ JWT (httpOnly cookie) · FFmpeg · Leonardo.ai · Razorpay
 | Publish approval gate, per-user isolation, encrypted provider keys | ✅ works |
 | **Real** video/image from Leonardo | ⚠️ adapter built, **not yet run with a live key** |
 | **Real** voice (ElevenLabs) | ⚠️ adapter built, not run with a key |
-| Music | ⚠️ synthesized bed only — no external music API |
+| Text-to-music (ElevenLabs) | ⚠️ adapter built; not yet run with a live key and paid plan. Falls back to a synthesized bed |
 | Razorpay payments | ⚠️ built, never run with live keys |
 | MFA for admins · growth/marketing agents · cross-project memory · CDN storage | ❌ not built |
 

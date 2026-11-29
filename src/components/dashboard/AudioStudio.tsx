@@ -9,7 +9,13 @@ import { cn } from "@/lib/cn";
 
 type Mode = "voice" | "music";
 const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
-const LENGTHS = [10, 20, 30, 60];
+const LENGTHS = [15, 30, 60, 120];
+const MAX_PROMPT = 500;
+const IDEAS = [
+  "Calm lo-fi beat for a travel vlog, soft piano and warm vinyl crackle",
+  "Epic cinematic trailer build-up with deep drums and strings",
+  "Upbeat corporate background track, light guitar and claps",
+];
 const MAX_CHARS = 2500;
 const narrationSeconds = (t: string) =>
   Math.max(2, Math.ceil(t.trim().split(/\s+/).filter(Boolean).length / 2.5));
@@ -21,7 +27,8 @@ export function AudioStudio() {
   const [mode, setMode] = useState<Mode>("voice");
   const [text, setText] = useState("");
   const [mood, setMood] = useState("cinematic");
-  const [seconds, setSeconds] = useState(20);
+  const [prompt, setPrompt] = useState("");
+  const [seconds, setSeconds] = useState(30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<Generation[]>([]);
@@ -54,8 +61,14 @@ export function AudioStudio() {
   }, [mode, units, user?.plan]);
 
   const noVoice = mode === "voice" && quote?.provider === "mock";
+  const aiMusic = mode === "music" && !!quote && quote.provider !== "mock";
   const canGo =
-    !busy && !!quote && !noVoice && (mode === "music" || (text.trim().length >= 3 && text.length <= MAX_CHARS));
+    !busy &&
+    !!quote &&
+    !noVoice &&
+    (mode === "voice"
+      ? text.trim().length >= 3 && text.length <= MAX_CHARS
+      : !aiMusic || prompt.trim().length >= 3);
 
   async function generate() {
     if (!canGo) return;
@@ -68,6 +81,7 @@ export function AudioStudio() {
         body: JSON.stringify({
           kind: mode,
           text,
+          prompt,
           mood,
           seconds,
           idempotencyKey: crypto.randomUUID(),
@@ -100,7 +114,7 @@ export function AudioStudio() {
     <div className="space-y-8">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Voice &amp; Music</h1>
-        <p className="mt-1.5 text-sm text-muted">Narration and a music bed to finish your story.</p>
+        <p className="mt-1.5 text-sm text-muted">Narration and text-to-music to finish your story.</p>
       </div>
 
       <div className="card p-5 sm:p-6">
@@ -124,17 +138,52 @@ export function AudioStudio() {
             </p>
           </div>
         ) : (
-          <div className="mt-5 flex flex-wrap gap-6">
-            <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Mood</p>
-              <div className="flex flex-wrap gap-1.5">
-                {MOODS.map((m) => (
-                  <Chip key={m} active={mood === m} onClick={() => setMood(m)}>
-                    {m}
-                  </Chip>
-                ))}
+          <div className="mt-5 space-y-5">
+            {aiMusic ? (
+              <div>
+                <textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  rows={3}
+                  maxLength={MAX_PROMPT}
+                  placeholder="Describe the music you want — genre, mood, instruments, what it is for…"
+                  className="w-full resize-none rounded-xl border border-line bg-base/60 p-4 text-sm text-ink placeholder:text-faint outline-none transition-colors focus:border-brand/50 focus:ring-2 focus:ring-brand/15"
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {IDEAS.map((i) => (
+                    <button
+                      key={i}
+                      onClick={() => setPrompt(i)}
+                      className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-ink-soft"
+                    >
+                      {i.length > 44 ? i.slice(0, 44) + "…" : i}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 flex items-start gap-2 text-xs text-muted">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  Music is composed by AI from your text. Describe the sound rather than naming artists or songs — those prompts are rejected.
+                </p>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Mood</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOODS.map((m) => (
+                      <Chip key={m} active={mood === m} onClick={() => setMood(m)}>
+                        {m}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+                <p className="flex max-w-lg items-start gap-2 text-xs text-muted">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  This plan uses the built-in ambient pad — a simple background bed, not a composed song. Text-to-music needs the
+                  ElevenLabs music model (Starter plan or higher).
+                </p>
+              </div>
+            )}
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Length</p>
               <div className="flex gap-1.5">
@@ -145,18 +194,12 @@ export function AudioStudio() {
                 ))}
               </div>
             </div>
-            <p className="flex max-w-md items-start gap-2 text-xs text-muted">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-              This is a generated ambient pad — a simple background bed, not a composed song. An AI music
-              provider has not been connected yet.
-            </p>
           </div>
         )}
 
         {noVoice && (
           <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber/30 bg-amber/10 px-3 py-2 text-sm text-amber">
-            <AlertCircle className="h-4 w-4 shrink-0" /> Voice-over needs an ElevenLabs key. The admin can add it under
-            API Keys.
+            <AlertCircle className="h-4 w-4 shrink-0" /> Voice-over is not available right now — it needs an ElevenLabs key and a Starter plan or higher.
           </p>
         )}
 
@@ -176,7 +219,7 @@ export function AudioStudio() {
               </>
             ) : (
               <>
-                <Wand2 className="h-4 w-4" /> Generate {mode === "voice" ? "voice-over" : "music"}
+                <Wand2 className="h-4 w-4" /> {mode === "voice" ? "Generate voice-over" : aiMusic ? "Compose music" : "Generate music"}
               </>
             )}
           </button>

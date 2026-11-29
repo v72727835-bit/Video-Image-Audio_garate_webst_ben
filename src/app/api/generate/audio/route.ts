@@ -12,13 +12,14 @@ import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs, JobError } f
 import { errorResponse } from "@/lib/http";
 import { toGeneration } from "@/lib/serialize";
 import { audioFile } from "@/lib/storage";
-import { makeMusic } from "@/lib/media";
+import { generateMusic } from "@/lib/music";
 import { synthesizeSpeech, narrationSeconds } from "@/lib/voice";
 
 export const maxDuration = 120;
 
 const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
 const MAX_CHARS = 2500;
+const MAX_PROMPT = 500;
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -43,8 +44,8 @@ export async function POST(req: Request) {
       seconds = narrationSeconds(text);
     } else {
       mood = MOODS.includes(body.mood) ? body.mood : "cinematic";
-      seconds = Math.max(5, Math.min(60, Math.round(Number(body.seconds) || 20)));
-      text = `${mood} music, ${seconds}s`;
+      seconds = Math.max(5, Math.min(120, Math.round(Number(body.seconds) || 30)));
+      text = String(body.prompt || "").trim().slice(0, MAX_PROMPT);
     }
 
     await connectDB();
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
     const user = await User.findById(session.id);
     if (!user) return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
 
-    let models = await routeModels({ task: kind, plan: user.plan });
+    let models = await routeModels({ task: kind, plan: user.plan, planFallback: true });
     if (kind === "voice") {
       models = models.filter((m) => m.provider === "elevenlabs");
       if (!models.length) {
@@ -62,6 +63,10 @@ export async function POST(req: Request) {
           "no_voice_provider"
         );
       }
+    }
+    const aiMusic = kind === "music" && models[0].provider !== "mock";
+    if (aiMusic && text.length < 3) {
+      return NextResponse.json({ error: "Describe the music you want, e.g. “calm lo-fi beat for a travel vlog”." }, { status: 400 });
     }
     const estimate = estimateCredits(models, seconds);
 
@@ -86,20 +91,20 @@ export async function POST(req: Request) {
     }
 
     const genId = new mongoose.Types.ObjectId();
-    file = audioFile(session.id, `${genId}.${kind === "voice" ? "mp3" : "m4a"}`);
+    file = audioFile(session.id, `${genId}.${kind === "voice" || aiMusic ? "mp3" : "m4a"}`);
 
     const routed = await runRouted({
       models,
       maxAttempts: job.maxAttempts,
       timeoutMs: 110_000,
       beat: () => heartbeat(jobId!),
-      run: async () => {
+      run: async (m) => {
         if (kind === "voice") {
           const key = await getKey("ELEVENLABS_API_KEY");
           const voiceId = (await getKey("ELEVENLABS_VOICE_ID")) || "21m00Tcm4TlvDq8ikWAM";
           await synthesizeSpeech(text, file, key, voiceId);
         } else {
-          await makeMusic(file, { duration: seconds, mood });
+          await generateMusic(m, file, { prompt: text, seconds, mood });
         }
       },
     });
@@ -117,7 +122,7 @@ export async function POST(req: Request) {
       _id: genId,
       user: user._id,
       kind: "audio",
-      prompt: kind === "voice" ? text : `Music · ${mood} · ${seconds}s`,
+      prompt: kind === "voice" ? text : aiMusic ? `Music · ${text}` : `Music · ${mood} · ${seconds}s`,
       model: routed.model.name,
       duration: seconds,
       status: "completed",

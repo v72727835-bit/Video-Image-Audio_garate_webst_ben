@@ -49,6 +49,12 @@ export const createGeneration = createAsyncThunk(
     aspectRatio?: string;
     model?: string;
     duration?: number;
+    imageCount?: number;
+    quality?: "standard" | "high";
+    withVoice?: boolean;
+    voiceText?: string;
+    voiceName?: string;
+    voiceStyle?: string;
     idempotencyKey?: string;
   }) => {
     const res = await fetch(`/api/generate/${payload.kind}`, {

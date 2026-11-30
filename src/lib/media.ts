@@ -138,6 +138,12 @@ export async function probe(file: string): Promise<ProbeInfo> {
   };
 }
 
+/** Combine a generated video with its narration track and produce a browser-ready MP4. */
+export async function muxNarration(videoFile: string, audioFile: string, outFile: string, quality: "standard" | "high" = "high") {
+  const args = ["-i", videoFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", quality === "high" ? "medium" : "veryfast", "-crf", quality === "high" ? "20" : "25", "-c:a", "aac", "-b:a", quality === "high" ? "192k" : "128k", "-shortest", "-movflags", "+faststart", outFile];
+  await ff(args, 240_000);
+}
+
 /* ---------------------------- dimensions ---------------------------- */
 
 export function dimsFor(aspect: string): [number, number] {

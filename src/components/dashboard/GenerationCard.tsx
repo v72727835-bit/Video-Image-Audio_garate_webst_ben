@@ -69,9 +69,7 @@ export function GenerationCard({ gen }: { gen: Generation }) {
           <div className="flex items-center gap-3">
             <span>{gen.creditsUsed ?? 0} cr</span>
             <a
-              href={gen.outputs[0]}
-              target="_blank"
-              rel="noreferrer"
+              href={`${gen.outputs[0]}${gen.outputs[0]?.includes("?") ? "&" : "?"}download=1`}
               className="inline-flex items-center gap-1 text-brand-light hover:text-brand"
             >
               <Download className="h-3.5 w-3.5" /> Save

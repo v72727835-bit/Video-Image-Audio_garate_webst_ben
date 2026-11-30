@@ -5,7 +5,7 @@ export default function ImagePage() {
     <PromptStudio
       kind="image"
       title="Text to Image"
-      description="Generate photoreal shots, concept art and product renders — four variations every run."
+      description="Generate one image by default, or choose up to four variations per run."
     />
   );
 }

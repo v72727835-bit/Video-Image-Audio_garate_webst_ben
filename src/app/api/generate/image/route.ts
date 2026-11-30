@@ -13,8 +13,6 @@ import { toGeneration } from "@/lib/serialize";
 
 export const maxDuration = 120;
 
-const COUNT = 4;
-
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) {
@@ -23,7 +21,9 @@ export async function POST(req: Request) {
 
   let jobId: string | null = null;
   try {
-    const { prompt, aspectRatio, idempotencyKey } = await req.json();
+    const { prompt, aspectRatio, idempotencyKey, imageCount: rawCount, quality: rawQuality } = await req.json();
+    const count = Math.min(4, Math.max(1, Number(rawCount) || 1));
+    const quality = rawQuality === "standard" ? "standard" : "high";
     if (!prompt || String(prompt).trim().length < 3) {
       return NextResponse.json(
         { error: "Write a slightly longer prompt to generate." },
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     if (!user) return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
 
     const models = await routeModels({ task: "image", plan: user.plan });
-    const estimate = estimateCredits(models, COUNT);
+    const estimate = estimateCredits(models, count);
 
     const { job, duplicate } = await startJob({
       userId: session.id,
@@ -75,14 +75,15 @@ export async function POST(req: Request) {
           prompt,
           width: w,
           height: h,
-          numImages: COUNT,
+          numImages: count,
+          quality,
           apiKey: m.provider === "mock" ? "" : apiKey,
         }),
     });
     const result = routed.result;
 
     const fin = await finishJob(jobId, {
-      actualCredits: creditsFor(routed.model, COUNT),
+      actualCredits: creditsFor(routed.model, count),
       providerJobId: result.providerJobId,
       attempts: routed.attempts,
       latencyMs: routed.latencyMs,

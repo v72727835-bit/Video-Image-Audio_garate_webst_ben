@@ -32,6 +32,16 @@ export function audioFile(userId: string, name: string) {
   return full;
 }
 
+export function generationMediaFile(userId: string, name: string) {
+  if (!/^[a-f0-9]{24}$/i.test(userId)) throw new Error("Invalid user id");
+  if (!/^[a-f0-9-]{36}\.mp4$/i.test(name)) throw new Error("Invalid file name");
+  const dir = path.join(STORAGE_ROOT, "audio", userId);
+  fs.mkdirSync(dir, { recursive: true });
+  const full = path.join(dir, name);
+  if (!full.startsWith(dir + path.sep)) throw new Error("Invalid file path");
+  return full;
+}
+
 export function fileSize(p: string) {
   try {
     return fs.statSync(p).size;

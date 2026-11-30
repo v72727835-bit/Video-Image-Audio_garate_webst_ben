@@ -27,6 +27,7 @@ export interface GenImageOptions {
   height?: number;
   numImages?: number;
   modelId?: string;
+  quality?: "standard" | "high";
 }
 
 export interface GenVideoOptions {
@@ -100,12 +101,13 @@ export function mockFault(prompt: string) {
 /* ---------------- Image generation ---------------- */
 
 export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
-  const { prompt, width = 768, height = 768, numImages = 4, apiKey = "" } = opts;
+  const { prompt, width = 768, height = 768, numImages = 1, apiKey = "" } = opts;
 
   if (!apiKey) {
     mockFault(prompt);
     await sleep(1400);
-    const outputs = mockImages(prompt + Date.now(), numImages);
+    const scale = opts.quality === "standard" ? 0.75 : 1;
+    const outputs = mockImages(prompt + Date.now(), numImages, Math.round(width * scale), Math.round(height * scale));
     return {
       outputs,
       thumbnail: outputs[0],
@@ -121,8 +123,8 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
     headers,
     body: JSON.stringify({
       prompt,
-      width,
-      height,
+      width: opts.quality === "standard" ? Math.round(width * 0.75) : width,
+      height: opts.quality === "standard" ? Math.round(height * 0.75) : height,
       num_images: numImages,
       modelId: opts.modelId || "b24e16ff-06e3-43eb-8d33-4416c2d75876",
     }),

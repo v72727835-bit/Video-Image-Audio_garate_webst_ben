@@ -9,8 +9,9 @@ export async function composeElevenLabsMusic(prompt: string, seconds: number, ou
   const body: Record<string, unknown> = {
     prompt,
     music_length_ms: Math.round(Math.min(600, Math.max(3, seconds)) * 1000),
+    // The API default is the deprecated music_v1; pin the current model.
+    model_id: process.env.ELEVENLABS_MUSIC_MODEL || "music_v2_5",
   };
-  if (process.env.ELEVENLABS_MUSIC_MODEL) body.model_id = process.env.ELEVENLABS_MUSIC_MODEL;
 
   const res = await fetch("https://api.elevenlabs.io/v1/music", {
     method: "POST",

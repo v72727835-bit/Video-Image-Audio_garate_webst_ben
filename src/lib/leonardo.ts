@@ -1,16 +1,31 @@
 /**
- * Leonardo.ai API client.
+ * Leonardo.Ai API client (v2 generations API).
  *
- * Supports real image + video (Motion) generation when an API key is provided
- * (from the admin panel / env), and falls back to a clearly-labelled MOCK mode
- * when it is not — so the panel is fully demo-able before credentials are wired.
+ * Real image + video generation when an API key is provided (admin panel / env),
+ * with a clearly-labelled MOCK mode when it is not, so the studio stays demo-able
+ * before credentials are wired.
  *
- * NOTE: Leonardo's video/motion params evolve (Motion 2.0 / Seedance). The
- * request bodies below follow the v1 REST shape; confirm against the current
- * docs at https://docs.leonardo.ai before going to production.
+ * Contracts follow the v2 docs (https://docs.leonardo.ai):
+ *   - Create:  POST https://cloud.leonardo.ai/api/rest/v2/generations
+ *              body { model, public, parameters }  ->  { generationId, apiCreditCost }
+ *   - Poll:    GET  https://cloud.leonardo.ai/api/rest/v1/generations/{id}
+ *              -> { generations_by_pk: { status, generated_images[] } }
+ *   - Sync:    POST https://cloud.leonardo.ai/api/rest/v2/generationssync (remove-bg)
+ *   - Upload:  POST /api/rest/v1/init-image  then multipart POST to the presigned url
+ *
+ * Model strings are configurable via env so the admin can move to a newer model
+ * without a code change:
+ *   LEONARDO_IMAGE_MODEL   (default "lightning-xl")
+ *   LEONARDO_EDIT_MODEL    (default "flux-kontext-pro")  — product / image reference
+ *   LEONARDO_VIDEO_MODEL   (default "motion_2.0")
  */
 
-const API_BASE = "https://cloud.leonardo.ai/api/rest/v1";
+const API_V2 = "https://cloud.leonardo.ai/api/rest/v2";
+const API_V1 = "https://cloud.leonardo.ai/api/rest/v1";
+
+const IMAGE_MODEL = () => process.env.LEONARDO_IMAGE_MODEL || "lightning-xl";
+const EDIT_MODEL = () => process.env.LEONARDO_EDIT_MODEL || "flux-kontext-pro";
+const VIDEO_MODEL = () => process.env.LEONARDO_VIDEO_MODEL || "motion_2.0";
 
 function authHeaders(apiKey: string) {
   return {
@@ -20,6 +35,22 @@ function authHeaders(apiKey: string) {
   };
 }
 
+/** Pull a human-readable message out of Leonardo's two error shapes. */
+function leoError(data: unknown, fallback: string): string {
+  const d = data as
+    | { error?: string; errors?: { message?: string }[]; code?: string }
+    | undefined;
+  if (d?.error) return d.error;
+  if (d?.errors?.length) return d.errors.map((e) => e.message).filter(Boolean).join("; ") || fallback;
+  return fallback;
+}
+
+export interface ImageReference {
+  id: string;
+  type?: "UPLOADED" | "GENERATED";
+  strength?: "LOW" | "MID" | "HIGH";
+}
+
 export interface GenImageOptions {
   prompt: string;
   apiKey?: string;
@@ -27,6 +58,8 @@ export interface GenImageOptions {
   height?: number;
   numImages?: number;
   modelId?: string;
+  /** Product / style reference images (image-to-image). Switches to the edit model. */
+  references?: ImageReference[];
 }
 
 export interface GenVideoOptions {
@@ -34,6 +67,10 @@ export interface GenVideoOptions {
   apiKey?: string;
   duration?: number; // seconds
   aspectRatio?: string;
+  /** Uploaded image id to animate (image-to-video start frame). */
+  startFrameId?: string;
+  withAudio?: boolean;
+  modelId?: string;
 }
 
 export interface GenResult {
@@ -46,9 +83,7 @@ export interface GenResult {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/* ---------------- MOCK helpers (no API key) ----------------
-   Self-contained gradient artwork as SVG data URIs so the panel renders real
-   tiles even offline / before a Leonardo key is added. */
+/* ---------------- MOCK helpers (no API key) ---------------- */
 
 function hashSeed(s: string): number {
   let h = 0;
@@ -56,7 +91,7 @@ function hashSeed(s: string): number {
   return h;
 }
 
-function gradientDataUri(seed: string, w = 768, h = 768): string {
+export function gradientDataUri(seed: string, w = 768, h = 768): string {
   const n = hashSeed(seed);
   const hue1 = n % 360;
   const hue2 = (hue1 + 40 + (n % 60)) % 360;
@@ -90,22 +125,108 @@ function mockImages(seed: string, n: number, w = 768, h = 768): string[] {
 const SAMPLE_VIDEO =
   "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
 
-/** Demo-mode fault injection so failure handling can be demonstrated and
- *  tested end to end. Only reachable when no real provider key is configured. */
+/** Demo-mode fault injection so failure handling can be demonstrated and tested
+ *  end to end. Only reachable when no real provider key is configured. */
 export function mockFault(prompt: string) {
   if (/__fail503__/.test(prompt)) throw new Error("503 Service Unavailable (simulated provider outage)");
   if (/__failhard__/.test(prompt)) throw new Error("Request rejected by the provider (simulated)");
 }
 
+/* ---------------- dimensions ---------------- */
+
+const clamp8 = (v: number, lo = 32, hi = 2048) =>
+  Math.max(lo, Math.min(hi, Math.round(v / 8) * 8));
+
+/** Motion 2.0 only accepts a fixed set of width×height pairs. */
+function motionSize(aspectRatio?: string): { width: number; height: number } | null {
+  switch (aspectRatio) {
+    case "9:16":
+      return { width: 720, height: 1280 };
+    case "16:9":
+      return { width: 1280, height: 720 };
+    case "4:5":
+    case "3:4":
+      return { width: 576, height: 720 };
+    default:
+      return null; // 1:1 and others -> let the model use the start frame / default
+  }
+}
+
+/* ---------------- shared create + poll ---------------- */
+
+interface CreateResult {
+  generationId: string;
+  apiCreditCost: number | null;
+}
+
+async function createGeneration(
+  apiKey: string,
+  model: string,
+  parameters: Record<string, unknown>
+): Promise<CreateResult> {
+  const res = await fetch(`${API_V2}/generations`, {
+    method: "POST",
+    headers: authHeaders(apiKey),
+    body: JSON.stringify({ model, public: false, parameters }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(leoError(data, `Leonardo ${res.status} request failed`));
+  const generationId: string = data?.generationId || data?.sdGenerationJob?.generationId;
+  if (!generationId) throw new Error("Leonardo did not return a generation id");
+  return { generationId, apiCreditCost: data?.apiCreditCost ?? null };
+}
+
+type Img = {
+  url?: string;
+  motionMP4URL?: string;
+  motion_mp4_url?: string;
+  videoURL?: string;
+  video_url?: string;
+};
+
+function urlsFrom(images: Img[], video: boolean): string[] {
+  return (images || [])
+    .map((img) =>
+      video
+        ? img.motionMP4URL || img.motion_mp4_url || img.videoURL || img.video_url || img.url
+        : img.url
+    )
+    .filter((u): u is string => Boolean(u));
+}
+
+async function pollGeneration(
+  apiKey: string,
+  jobId: string,
+  opts: { video: boolean; tries?: number; intervalMs?: number }
+): Promise<string[]> {
+  const { video, tries = video ? 60 : 30, intervalMs = video ? 4000 : 2500 } = opts;
+  const headers = authHeaders(apiKey);
+  for (let i = 0; i < tries; i++) {
+    await sleep(intervalMs);
+    const res = await fetch(`${API_V1}/generations/${jobId}`, { headers });
+    if (res.status === 429) continue; // transient rate limit while polling
+    const data = await res.json().catch(() => ({}));
+    const gen = data?.generations_by_pk;
+    const status: string | undefined = gen?.status;
+    if (status === "COMPLETE") {
+      const out = urlsFrom(gen.generated_images || [], video);
+      if (out.length) return out;
+      throw new Error("Leonardo completed but returned no output");
+    }
+    if (status === "FAILED") throw new Error("Generation failed on Leonardo");
+  }
+  throw new Error("Generation timed out");
+}
+
 /* ---------------- Image generation ---------------- */
 
 export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
-  const { prompt, width = 768, height = 768, numImages = 4, apiKey = "" } = opts;
+  const { prompt, width = 1024, height = 1024, numImages = 4, apiKey = "", references } = opts;
 
   if (!apiKey) {
     mockFault(prompt);
     await sleep(1400);
-    const outputs = mockImages(prompt + Date.now(), numImages);
+    const outputs = mockImages(prompt + Date.now(), numImages, width, height);
     return {
       outputs,
       thumbnail: outputs[0],
@@ -115,45 +236,38 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
     };
   }
 
-  const headers = authHeaders(apiKey);
-  const createRes = await fetch(`${API_BASE}/generations`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      prompt,
-      width,
-      height,
-      num_images: numImages,
-      modelId: opts.modelId || "b24e16ff-06e3-43eb-8d33-4416c2d75876",
-    }),
-  });
-  const created = await createRes.json();
-  if (!createRes.ok) throw new Error(created?.error || "Leonardo image request failed");
-  const jobId: string = created?.sdGenerationJob?.generationId;
-  const cost: number = created?.sdGenerationJob?.apiCreditCost ?? numImages * 6;
-
-  const outputs = await pollImages(jobId, headers);
-  return { outputs, thumbnail: outputs[0] || "", providerJobId: jobId, creditsUsed: cost, mock: false };
-}
-
-async function pollImages(jobId: string, headers: Record<string, string>, tries = 20): Promise<string[]> {
-  for (let i = 0; i < tries; i++) {
-    await sleep(3000);
-    const res = await fetch(`${API_BASE}/generations/${jobId}`, { headers });
-    const data = await res.json();
-    const gen = data?.generations_by_pk;
-    if (gen?.status === "COMPLETE") {
-      return (gen.generated_images || []).map((img: { url: string }) => img.url);
-    }
-    if (gen?.status === "FAILED") throw new Error("Generation failed on Leonardo");
+  const hasRef = references && references.length > 0;
+  const model = opts.modelId || (hasRef ? EDIT_MODEL() : IMAGE_MODEL());
+  const parameters: Record<string, unknown> = {
+    prompt,
+    width: clamp8(width),
+    height: clamp8(height),
+    quantity: Math.max(1, Math.min(8, numImages)),
+  };
+  if (hasRef) {
+    parameters.guidances = {
+      image_reference: references!.slice(0, 4).map((r) => ({
+        image: { id: r.id, type: r.type || "UPLOADED" },
+        strength: r.strength || "MID",
+      })),
+    };
   }
-  throw new Error("Generation timed out");
+
+  const { generationId, apiCreditCost } = await createGeneration(apiKey, model, parameters);
+  const outputs = await pollGeneration(apiKey, generationId, { video: false });
+  return {
+    outputs,
+    thumbnail: outputs[0] || "",
+    providerJobId: generationId,
+    creditsUsed: apiCreditCost ?? numImages * 6,
+    mock: false,
+  };
 }
 
-/* ---------------- Video generation (Motion / text-to-video) ---------------- */
+/* ---------------- Video generation (Motion / text & image to video) ---------------- */
 
 export async function generateVideo(opts: GenVideoOptions): Promise<GenResult> {
-  const { prompt, duration = 5, apiKey = "" } = opts;
+  const { prompt, duration = 5, apiKey = "", aspectRatio, startFrameId } = opts;
 
   if (!apiKey) {
     mockFault(prompt);
@@ -167,34 +281,118 @@ export async function generateVideo(opts: GenVideoOptions): Promise<GenResult> {
     };
   }
 
-  const headers = authHeaders(apiKey);
-  const createRes = await fetch(`${API_BASE}/generations-text-to-video`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ prompt, duration }),
-  });
-  const created = await createRes.json();
-  if (!createRes.ok) throw new Error(created?.error || "Leonardo video request failed");
-  const jobId: string =
-    created?.motionVideoGenerationJob?.generationId || created?.sdGenerationJob?.generationId;
-  const cost: number = created?.motionVideoGenerationJob?.apiCreditCost ?? duration * 40;
+  const model = opts.modelId || VIDEO_MODEL();
+  const isVeo = /^veo/i.test(model);
+  const parameters: Record<string, unknown> = { prompt, quantity: 1 };
 
-  const outputs = await pollVideo(jobId, headers);
-  return { outputs, thumbnail: "", providerJobId: jobId, creditsUsed: cost, mock: false };
+  if (isVeo) {
+    parameters.duration = [4, 6, 8].includes(Math.round(duration)) ? Math.round(duration) : 8;
+    parameters.motion_has_audio = opts.withAudio ?? true;
+    const s = motionSize(aspectRatio) || { width: 1280, height: 720 };
+    parameters.width = s.width;
+    parameters.height = s.height;
+  } else {
+    // motion_2.0 family
+    parameters.prompt_enhance = "AUTO";
+    parameters.frame_interpolation = true;
+    const s = motionSize(aspectRatio);
+    if (s) {
+      parameters.width = s.width;
+      parameters.height = s.height;
+    }
+  }
+
+  if (startFrameId) {
+    parameters.guidances = {
+      start_frame: [{ image: { id: startFrameId, type: "UPLOADED" } }],
+    };
+  }
+
+  const { generationId, apiCreditCost } = await createGeneration(apiKey, model, parameters);
+  const outputs = await pollGeneration(apiKey, generationId, { video: true });
+  return {
+    outputs,
+    thumbnail: "",
+    providerJobId: generationId,
+    creditsUsed: apiCreditCost ?? Math.max(1, Math.round(duration)) * 16,
+    mock: false,
+  };
 }
 
-async function pollVideo(jobId: string, headers: Record<string, string>, tries = 40): Promise<string[]> {
-  for (let i = 0; i < tries; i++) {
-    await sleep(4000);
-    const res = await fetch(`${API_BASE}/generations/${jobId}`, { headers });
-    const data = await res.json();
-    const gen = data?.generations_by_pk;
-    if (gen?.status === "COMPLETE") {
-      return (gen.generated_images || [])
-        .map((img: { motionMP4URL?: string; url?: string }) => img.motionMP4URL || img.url)
-        .filter(Boolean);
-    }
-    if (gen?.status === "FAILED") throw new Error("Video generation failed");
+/* ---------------- Init-image upload (presigned) ---------------- */
+
+/** Upload bytes to Leonardo and return the init-image id for use as a reference. */
+export async function uploadInitImage(
+  apiKey: string,
+  bytes: Buffer,
+  ext: "png" | "jpg" | "jpeg" | "webp"
+): Promise<string> {
+  const initRes = await fetch(`${API_V1}/init-image`, {
+    method: "POST",
+    headers: authHeaders(apiKey),
+    body: JSON.stringify({ extension: ext }),
+  });
+  const init = await initRes.json().catch(() => ({}));
+  if (!initRes.ok) throw new Error(leoError(init, "Leonardo upload init failed"));
+  const up = init?.uploadInitImage;
+  if (!up?.url || !up?.fields || !up?.id) throw new Error("Leonardo upload init response malformed");
+
+  const fields: Record<string, string> = JSON.parse(up.fields);
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  const mime =
+    ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+  // File must be appended last.
+  form.append("file", new Blob([new Uint8Array(bytes)], { type: mime }), `upload.${ext}`);
+
+  const putRes = await fetch(up.url, { method: "POST", body: form });
+  if (putRes.status !== 204 && !putRes.ok) {
+    throw new Error(`Leonardo storage upload failed (${putRes.status})`);
   }
-  throw new Error("Video generation timed out");
+  return up.id as string;
+}
+
+/* ---------------- Background removal (product photoshoot) ---------------- */
+
+export interface RemoveBgResult {
+  url: string;
+  cost: number;
+  mock: boolean;
+}
+
+/** Cut the product out of its background, optionally compositing onto another
+ *  uploaded background image or a solid colour. Synchronous (one request). */
+export async function removeBackground(
+  apiKey: string,
+  imageId: string,
+  opts: { backgroundId?: string; bgColor?: string; format?: "png" | "jpg" | "webp" } = {}
+): Promise<RemoveBgResult> {
+  if (!apiKey) {
+    await sleep(800);
+    return { url: gradientDataUri("removebg" + imageId, 1024, 1024), cost: 0, mock: true };
+  }
+  const parameters: Record<string, unknown> = {
+    format: opts.format || "png",
+    size: "auto",
+    type: "auto",
+    guidances: {
+      image_reference: [{ image: { id: imageId, type: "UPLOADED" } }],
+      ...(opts.backgroundId
+        ? { background_image_reference: [{ image: { id: opts.backgroundId, type: "UPLOADED" } }] }
+        : {}),
+    },
+  };
+  if (opts.bgColor) parameters.bg_color = opts.bgColor;
+
+  const res = await fetch(`${API_V2}/generationssync`, {
+    method: "POST",
+    headers: authHeaders(apiKey),
+    body: JSON.stringify({ model: "remove-bg", public: false, ephemeral: true, parameters }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(leoError(data, `Leonardo remove-bg ${res.status} failed`));
+  const url: string | undefined = data?.results?.[0]?.url;
+  if (!url) throw new Error("Leonardo remove-bg returned no image");
+  const amt = Number(data?.cost?.amount);
+  return { url, cost: Number.isFinite(amt) ? amt : 0, mock: false };
 }

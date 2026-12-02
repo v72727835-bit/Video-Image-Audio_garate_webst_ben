@@ -15,6 +15,8 @@ function badgeClass(badge: string) {
       return "bg-teal/15 text-teal";
     case "Pro":
       return "bg-gradient-to-r from-amber/20 to-pink/20 text-amber";
+    case "Soon":
+      return "bg-white/5 text-faint";
     case "Beta":
       return "bg-cyan/15 text-cyan";
     default:

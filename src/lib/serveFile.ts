@@ -6,6 +6,10 @@ const TYPES: Record<string, string> = {
   ".srt": "text/plain; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".m4a": "audio/mp4",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
 };
 
 /** Stream a file with HTTP Range support so browsers can seek inside videos. */

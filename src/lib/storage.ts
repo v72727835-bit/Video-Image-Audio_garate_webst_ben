@@ -32,6 +32,17 @@ export function audioFile(userId: string, name: string) {
   return full;
 }
 
+/** Uploaded assets (product photos, logos, backgrounds) — kept per user. */
+export function assetFile(userId: string, name: string) {
+  if (!/^[a-f0-9]{24}$/i.test(userId)) throw new Error("Invalid user id");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name)) throw new Error("Invalid file name");
+  const dir = path.join(STORAGE_ROOT, "assets", userId);
+  fs.mkdirSync(dir, { recursive: true });
+  const full = path.join(dir, name);
+  if (!full.startsWith(dir + path.sep)) throw new Error("Invalid file path");
+  return full;
+}
+
 export function generationMediaFile(userId: string, name: string) {
   if (!/^[a-f0-9]{24}$/i.test(userId)) throw new Error("Invalid user id");
   if (!/^[a-f0-9-]{36}\.mp4$/i.test(name)) throw new Error("Invalid file name");

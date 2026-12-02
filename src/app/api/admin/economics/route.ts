@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/db";
 import { Payment } from "@/models/Payment";
 import { GenerationJob } from "@/models/GenerationJob";
 import { User } from "@/models/User";
-import { getAdminSession, can } from "@/lib/adminAuth";
+import { getAdminSession, canAny } from "@/lib/adminAuth";
 import { getSetting } from "@/lib/settings";
 import { listModels } from "@/lib/providers";
 
@@ -12,7 +12,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export async function GET() {
   const session = await getAdminSession();
-  if (!can(session, "ops")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!canAny(session, "ops", "finance")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
     await connectDB();
     const [gstPct, feePct, opex] = await Promise.all([

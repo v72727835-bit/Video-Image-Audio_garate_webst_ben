@@ -111,3 +111,9 @@ export function can(session: AdminSession | null, key: PermissionKey) {
   if (!session) return false;
   return session.role === "super" || session.permissions.includes(key);
 }
+
+/** True if the session holds ANY of the given permissions (or is super). */
+export function canAny(session: AdminSession | null, ...keys: PermissionKey[]) {
+  if (!session) return false;
+  return session.role === "super" || keys.some((k) => session.permissions.includes(k));
+}

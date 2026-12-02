@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Zap, Sparkles, Loader2, AlertTriangle, CalendarClock, ShieldCheck } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchMe } from "@/store/slices/authSlice";
+import { WalletPanel } from "@/components/dashboard/WalletPanel";
 import { cn } from "@/lib/cn";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -97,9 +98,11 @@ export default function BillingPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Billing & Credits</h1>
-        <p className="mt-1.5 text-sm text-muted">Manage your plan and top up credits anytime.</p>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Finance &amp; Credits</h1>
+        <p className="mt-1.5 text-sm text-muted">Your wallet, transactions, budget and plan.</p>
       </div>
+
+      <WalletPanel />
 
       {expired && (
         <div className="flex items-start gap-3 rounded-2xl border border-danger/30 bg-danger/10 p-4">

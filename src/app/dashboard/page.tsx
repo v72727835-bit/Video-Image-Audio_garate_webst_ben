@@ -80,6 +80,31 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      {/* Quick create */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { href: "/dashboard/product", title: "Product Photoshoot", desc: "Studio & campaign images", Icon: ImageIcon },
+          { href: "/dashboard/product", title: "Product → Video", desc: "Turn products into video ads", Icon: Clapperboard },
+          { href: "/dashboard/projects", title: "AI Video Studio", desc: "Brief → script → video", Icon: Zap },
+          { href: "/dashboard/audio", title: "Script & Voice", desc: "Voice, music & narration", Icon: AudioLines },
+        ].map((q) => (
+          <Link
+            key={q.title}
+            href={q.href}
+            className="card group flex items-center gap-3 p-4 transition-all hover:border-brand/40 hover:-translate-y-0.5"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand/25 to-indigo/10 text-brand-light ring-1 ring-brand/20">
+              <q.Icon className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink">{q.title}</span>
+              <span className="block truncate text-xs text-muted">{q.desc}</span>
+            </span>
+            <ArrowRight className="h-4 w-4 shrink-0 text-faint transition-colors group-hover:text-brand-light" />
+          </Link>
+        ))}
+      </div>
+
       {/* Stat cards */}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card flex items-center justify-between p-5">

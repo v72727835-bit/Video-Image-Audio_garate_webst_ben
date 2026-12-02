@@ -69,6 +69,30 @@ export async function assertCanStart(
     );
   }
 
+  const budget = (user as { monthlyBudget?: number }).monthlyBudget || 0;
+  if (budget > 0) {
+    const startOfMonth = new Date();
+    startOfMonth.setUTCDate(1);
+    startOfMonth.setUTCHours(0, 0, 0, 0);
+    const month = await GenerationJob.find({
+      user: userId,
+      createdAt: { $gte: startOfMonth },
+      status: { $in: ["running", "succeeded"] },
+    }).select("status actualCredits reservedCredits");
+    const monthSpent = month.reduce(
+      (s: number, j: { status: string; actualCredits: number; reservedCredits: number }) =>
+        s + (j.status === "succeeded" ? j.actualCredits : j.reservedCredits),
+      0
+    );
+    if (monthSpent + estimate > budget) {
+      throw new JobError(
+        `Monthly budget reached (${monthSpent}/${budget} credits). Raise it in Finance & Credits to continue.`,
+        402,
+        "budget_reached"
+      );
+    }
+  }
+
   if (user.credits < estimate) {
     throw new JobError(
       `Not enough credits: this needs ${estimate} and you have ${user.credits}.`,

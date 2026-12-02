@@ -5,6 +5,7 @@ export const PERMISSIONS = [
   { key: "content", label: "Content", desc: "Review and remove any creation" },
   { key: "plans", label: "Plans & credits", desc: "Manage subscription tiers and packs" },
   { key: "payments", label: "Payments", desc: "View subscriptions and transactions" },
+  { key: "finance", label: "Finance", desc: "Credit ledger, economics, reconciliation and reason-coded refunds" },
   { key: "pages", label: "Pages (CMS)", desc: "Edit public website pages" },
   { key: "ops", label: "Operations", desc: "Models & kill switch, job and credit ledgers, agents, system health, compliance" },
   { key: "apikeys", label: "API keys", desc: "Add and rotate provider API keys" },

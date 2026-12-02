@@ -22,6 +22,8 @@ const userSchema = new Schema(
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     credits: { type: Number, default: 150 },
     planExpiry: { type: Date, default: null },
+    // Optional self-set spending guardrail (credits/month, 0 = no limit).
+    monthlyBudget: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

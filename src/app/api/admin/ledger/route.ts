@@ -3,13 +3,13 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { CreditLedger } from "@/models/CreditLedger";
 import { User } from "@/models/User";
-import { getAdminSession, can } from "@/lib/adminAuth";
+import { getAdminSession, canAny } from "@/lib/adminAuth";
 import { reconcileLedger } from "@/lib/credits";
 import { logActivity } from "@/lib/activity";
 
 export async function GET(req: Request) {
   const session = await getAdminSession();
-  if (!can(session, "ops")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!canAny(session, "ops", "finance")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
     await connectDB();
     void User;
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
 /** Reconcile every balance against its ledger. */
 export async function POST() {
   const session = await getAdminSession();
-  if (!can(session, "ops")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!canAny(session, "ops", "finance")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const r = await reconcileLedger();
   await logActivity(session!.email, "ledger.reconcile", r.ok ? "balanced" : `${r.mismatches.length} mismatch(es)`);
   return NextResponse.json(r);

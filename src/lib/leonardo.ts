@@ -24,7 +24,7 @@ const API_V2 = "https://cloud.leonardo.ai/api/rest/v2";
 const API_V1 = "https://cloud.leonardo.ai/api/rest/v1";
 
 const IMAGE_MODEL = () => process.env.LEONARDO_IMAGE_MODEL || "lightning-xl";
-const EDIT_MODEL = () => process.env.LEONARDO_EDIT_MODEL || "flux-kontext-pro";
+const EDIT_MODEL = () => process.env.LEONARDO_EDIT_MODEL || process.env.LEONARDO_IMAGE_MODEL || "lightning-xl";
 const VIDEO_MODEL = () => process.env.LEONARDO_VIDEO_MODEL || "motion_2.0";
 
 function authHeaders(apiKey: string) {
@@ -160,6 +160,21 @@ interface CreateResult {
   apiCreditCost: number | null;
 }
 
+/** Pull a generation id out of whichever shape the API returns. */
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+function extractGenerationId(data: any): string | undefined {
+  return (
+    data?.generationId ||
+    data?.id ||
+    data?.sdGenerationJob?.generationId ||
+    data?.motionVideoGenerationJob?.generationId ||
+    data?.motionSvdGenerationJob?.generationId ||
+    data?.generations_by_pk?.id ||
+    data?.job?.id ||
+    data?.data?.generationId
+  );
+}
+
 async function createGeneration(
   apiKey: string,
   model: string,
@@ -171,9 +186,14 @@ async function createGeneration(
     body: JSON.stringify({ model, public: false, parameters }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(leoError(data, `Leonardo ${res.status} request failed`));
-  const generationId: string = data?.generationId || data?.sdGenerationJob?.generationId;
-  if (!generationId) throw new Error("Leonardo did not return a generation id");
+  if (!res.ok) throw new Error(leoError(data, `Leonardo ${res.status} (${model}): request failed`));
+  const generationId = extractGenerationId(data);
+  if (!generationId) {
+    // Surface what the API actually returned so the exact shape is visible.
+    const keys = data && typeof data === "object" ? Object.keys(data).join(", ") : typeof data;
+    const snippet = JSON.stringify(data).slice(0, 220);
+    throw new Error(`Leonardo (${model}) returned no generation id. Response keys: [${keys}]. ${snippet}`);
+  }
   return { generationId, apiCreditCost: data?.apiCreditCost ?? null };
 }
 

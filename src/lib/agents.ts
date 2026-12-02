@@ -37,6 +37,18 @@ export const AGENT_ROLES: AgentRoleDef[] = [
   { key: "approval_gate", name: "Approval Gate", group: "production", service: "api/projects/[id]/publish", status: "operational", note: "Public sharing needs admin approval; costly renders need confirmation." },
   { key: "audit_logger", name: "Audit Logger", group: "production", service: "lib/activity.ts", status: "operational", note: "Records admin actions, with old → new values for rate changes." },
   { key: "health_monitor", name: "Health Monitor", group: "production", service: "api/health", status: "partial", note: "App-level health only. Server-level monitoring and backups are the host's job." },
+  // Master Brain + v2.1 studio capabilities
+  { key: "master_brain", name: "Master Brain", group: "production", service: "lib/pipeline.ts + lib/jobs.ts", status: "operational", note: "Plans the task graph, assigns roles, applies budget/policy gates, tracks a trace id end to end." },
+  { key: "image_generator", name: "Image Generation", group: "production", service: "api/studio/product + lib/leonardo.ts", status: "operational", note: "Text-to-image and product reference image-to-image via Leonardo v2 (demo engine when no key)." },
+  { key: "product_intelligence", name: "Product Intelligence", group: "production", service: "lib/assets.ts", status: "operational", note: "Product upload, reference locking and rights metadata; reused as a generation reference." },
+  { key: "character_intelligence", name: "Character Intelligence", group: "production", service: "lib/voiceClone.ts", status: "operational", note: "Voice identity (consented clone) with revocation and audit." },
+  { key: "voice_avatar", name: "Voice & Avatar", group: "production", service: "api/studio/actor + lib/avatar.ts", status: "partial", note: "Talking-avatar video via ElevenLabs Flows; built, needs an ElevenLabs Pro key to prove." },
+  { key: "lipsync_intelligence", name: "Lip-Sync Intelligence", group: "production", service: "lib/avatar.ts", status: "partial", note: "Lip-sync is driven by the avatar model (creatify-aurora-2); unproven without a live key." },
+  { key: "brand_intelligence", name: "Brand & Formats", group: "production", service: "lib/brand.ts + lib/media.ts", status: "operational", note: "Brand kit and multi-format export (1:1 / 9:16 / 16:9) with logo stamping." },
+  { key: "campaign_intelligence", name: "Ad Campaign", group: "production", service: "lib/campaignCreative.ts", status: "operational", note: "Rule-based ad creative (hooks, script, CTAs) with an explicit authorize-before-launch gate." },
+  { key: "publishing_intelligence", name: "Publishing Intelligence", group: "production", service: "api/projects/[id]/publish", status: "operational", note: "Authorized public sharing with an approval gate; no auto-publishing." },
+  { key: "analytics_intelligence", name: "Analytics Intelligence", group: "production", service: "api/wallet + api/admin/economics", status: "partial", note: "Usage, spend and economics surfaced; full content-performance analytics is a later phase." },
+  { key: "memory_learning", name: "Memory & Learning", group: "production", service: "lib/projects.ts", status: "partial", note: "Per-project scenes/versions are remembered; cross-project memory and feedback learning are planned." },
 ];
 
 export function roleByKey(key: string) {
@@ -52,6 +64,20 @@ export interface LogArgs {
   status?: "ok" | "error" | "skipped";
   detail?: string;
   durationMs?: number;
+  // typed task contract
+  traceId?: string;
+  taskId?: string;
+  parentTaskId?: string;
+  taskType?: string;
+  budgetLimit?: number;
+}
+
+export const SCHEMA_VERSION = "1.0";
+
+/** A trace id groups all the agent steps of one user request (one video, one
+ *  product job) so the Master Brain's task graph can be followed end to end. */
+export function newTraceId() {
+  return "trace_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
 /** Record which agent role / service performed a step. Never throws. */
@@ -68,6 +94,14 @@ export async function logAgent(a: LogArgs) {
       status: a.status || "ok",
       detail: (a.detail || "").slice(0, 300),
       durationMs: a.durationMs || 0,
+      // Group a request's steps under one trace (falls back to the project) so
+      // the Master Brain's task graph can be followed end to end.
+      traceId: a.traceId || (a.projectId ? `trace_${a.projectId}` : a.jobId ? `trace_${a.jobId}` : ""),
+      taskId: a.taskId || (a.jobId ? `task_${a.jobId}` : ""),
+      parentTaskId: a.parentTaskId || "",
+      taskType: a.taskType || a.role,
+      budgetLimit: a.budgetLimit || 0,
+      schemaVersion: SCHEMA_VERSION,
     });
   } catch {
     // logging must never break a render

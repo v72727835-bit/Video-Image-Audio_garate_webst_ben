@@ -12,6 +12,14 @@ const agentRunSchema = new Schema(
     status: { type: String, enum: ["ok", "error", "skipped"], default: "ok" },
     detail: { type: String, default: "" },
     durationMs: { type: Number, default: 0 },
+
+    // Typed task contract (v2.1 §6 agent communication contract).
+    traceId: { type: String, default: "", index: true },
+    taskId: { type: String, default: "" },
+    parentTaskId: { type: String, default: "" },
+    taskType: { type: String, default: "" },
+    budgetLimit: { type: Number, default: 0 },
+    schemaVersion: { type: String, default: "1.0" },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

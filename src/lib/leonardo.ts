@@ -395,8 +395,30 @@ export async function removeBackground(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(leoError(data, `Leonardo remove-bg ${res.status} failed`));
-  const url: string | undefined = data?.results?.[0]?.url;
-  if (!url) throw new Error("Leonardo remove-bg returned no image");
+
+  // The sync call may return the image directly, as base64, or (when the job
+  // needs a moment) only an id to retrieve. Handle all three.
+  const first = data?.results?.[0];
+  let url: string | undefined =
+    first?.url || first?.dataB64 ? (first.url || `data:image/png;base64,${first.dataB64}`) : undefined;
+  url = url || data?.generated_images?.[0]?.url;
+
+  if (!url && Number(data?.blockedCount) > 0) {
+    throw new Error("Leonardo's content filter blocked this image. Try a different product photo.");
+  }
+
+  // Fallback: retrieve the generation by id (sync sometimes returns only the id).
+  const genId: string | undefined = data?.id || data?.generationId || data?.sdGenerationJob?.generationId;
+  if (!url && genId) {
+    const outs = await pollGeneration(apiKey, genId, { video: false, tries: 12, intervalMs: 2500 }).catch(() => []);
+    url = outs[0];
+  }
+
+  if (!url) {
+    throw new Error(
+      `Leonardo remove-bg returned no image${genId ? ` (job ${String(genId).slice(0, 8)})` : ""}. The photo may be too small or unsupported — try a larger JPG/PNG.`
+    );
+  }
   const amt = Number(data?.cost?.amount);
   return { url, cost: Number.isFinite(amt) ? amt : 0, mock: false };
 }

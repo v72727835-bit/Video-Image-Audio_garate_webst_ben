@@ -100,11 +100,26 @@ export async function POST(req: Request) {
 
         if (mode === "photoshoot") {
           const bgId = useReal && background ? await leonardoRefId(background, apiKey) : undefined;
-          const r = await removeBackground(useReal ? apiKey : "", refId || String(product._id), {
-            backgroundId: bgId,
-            bgColor: typeof body.bgColor === "string" ? body.bgColor : undefined,
-          });
-          return { outputs: [r.url], thumbnail: r.url, providerJobId: "removebg", mock: r.mock };
+          try {
+            const r = await removeBackground(useReal ? apiKey : "", refId || String(product._id), {
+              backgroundId: bgId,
+              bgColor: typeof body.bgColor === "string" ? body.bgColor : undefined,
+            });
+            return { outputs: [r.url], thumbnail: r.url, providerJobId: "removebg", mock: r.mock };
+          } catch (e) {
+            // Background removal isn't available on every Leonardo plan. Fall back
+            // to a reference-guided clean studio shot so the user still gets a result.
+            if (!useReal) throw e;
+            const r = await generateImage({
+              prompt: prompt || "the product on a clean, seamless studio background, soft professional lighting, centered, e-commerce product photo",
+              width: w,
+              height: h,
+              numImages: 1,
+              apiKey,
+              references: refId ? [{ id: refId, type: "UPLOADED", strength: "HIGH" }] : undefined,
+            });
+            return r;
+          }
         }
         if (mode === "video") {
           const r = await generateVideo({

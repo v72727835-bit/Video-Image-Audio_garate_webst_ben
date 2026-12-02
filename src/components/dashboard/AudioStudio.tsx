@@ -40,6 +40,8 @@ export function AudioStudio() {
   const [items, setItems] = useState<Generation[]>([]);
   const [quote, setQuote] = useState<{ credits: number; model: string; provider: string } | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [clones, setClones] = useState<{ id: string; name: string }[]>([]);
+  const [cloneId, setCloneId] = useState("");
 
   const units = mode === "voice" ? narrationSeconds(text || "x") : seconds;
 
@@ -49,6 +51,10 @@ export function AudioStudio() {
   }, []);
   useEffect(() => {
     load();
+    fetch("/api/clone")
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => setClones((d.items || []).filter((c: { status: string }) => c.status === "active")))
+      .catch(() => undefined);
   }, [load]);
 
   useEffect(() => {
@@ -94,6 +100,7 @@ export function AudioStudio() {
           tone,
           quality,
           seconds,
+          cloneId: cloneId || undefined,
           idempotencyKey: crypto.randomUUID(),
         }),
       });
@@ -146,6 +153,21 @@ export function AudioStudio() {
             <p className="mt-1.5 text-right text-xs text-faint">
               {text.length}/{MAX_CHARS} · about {narrationSeconds(text || "x")}s of speech
             </p>
+            {clones.length > 0 && (
+              <div className="mt-3">
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-faint">Voice</label>
+                <select
+                  value={cloneId}
+                  onChange={(e) => setCloneId(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-sm text-ink outline-none focus:border-brand/50"
+                >
+                  <option value="" className="bg-base">Default voice</option>
+                  {clones.map((c) => (
+                    <option key={c.id} value={c.id} className="bg-base">My clone · {c.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         ) : (
           <div className="mt-5 space-y-5">

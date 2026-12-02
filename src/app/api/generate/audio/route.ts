@@ -14,6 +14,7 @@ import { toGeneration } from "@/lib/serialize";
 import { audioFile } from "@/lib/storage";
 import { generateMusic } from "@/lib/music";
 import { synthesizeSpeech, narrationSeconds } from "@/lib/voice";
+import { resolveOwnedVoiceId } from "@/lib/voiceClone";
 
 export const maxDuration = 120;
 
@@ -108,7 +109,8 @@ export async function POST(req: Request) {
       run: async (m) => {
         if (kind === "voice") {
           const key = await getKey("ELEVENLABS_API_KEY");
-          const voiceId = (await getKey("ELEVENLABS_VOICE_ID")) || "21m00Tcm4TlvDq8ikWAM";
+          const cloneVoice = await resolveOwnedVoiceId(session.id, typeof body.cloneId === "string" ? body.cloneId : undefined);
+          const voiceId = cloneVoice || (await getKey("ELEVENLABS_VOICE_ID")) || "21m00Tcm4TlvDq8ikWAM";
           await synthesizeSpeech(text, file, key, voiceId, { quality });
         } else {
           const musicPrompt = [text, singer && `vocal style: ${singer}`, genre && `genre: ${genre}`, tone && `vocal delivery: ${tone}`].filter(Boolean).join(", ");

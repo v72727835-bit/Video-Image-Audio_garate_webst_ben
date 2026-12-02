@@ -261,15 +261,14 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
   }
 
   const hasRef = references && references.length > 0;
-  const model = opts.modelId || (hasRef ? EDIT_MODEL() : IMAGE_MODEL());
-  const parameters: Record<string, unknown> = {
+  const baseParams: Record<string, unknown> = {
     prompt,
     width: clamp8(w),
     height: clamp8(h),
     quantity: Math.max(1, Math.min(8, numImages)),
   };
   if (hasRef) {
-    parameters.guidances = {
+    baseParams.guidances = {
       image_reference: references!.slice(0, 4).map((r) => ({
         image: { id: r.id, type: r.type || "UPLOADED" },
         strength: r.strength || "MID",
@@ -277,7 +276,33 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
     };
   }
 
-  const { generationId, apiCreditCost } = await createGeneration(apiKey, model, parameters);
+  // Try the configured model first, then a short list of widely-available
+  // fallbacks — so a model that isn't enabled on this account doesn't block us.
+  const candidates = Array.from(
+    new Set([
+      opts.modelId,
+      hasRef ? EDIT_MODEL() : IMAGE_MODEL(),
+      IMAGE_MODEL(),
+      "lightning-xl",
+      "phoenix-1.0",
+      "flux-dev",
+    ].filter(Boolean) as string[])
+  );
+
+  let generationId = "";
+  let apiCreditCost: number | null = null;
+  let lastErr: unknown;
+  for (const m of candidates) {
+    try {
+      const r = await createGeneration(apiKey, m, baseParams);
+      generationId = r.generationId;
+      apiCreditCost = r.apiCreditCost;
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!generationId) throw lastErr instanceof Error ? lastErr : new Error("Leonardo image request failed");
   const outputs = await pollGeneration(apiKey, generationId, { video: false });
   return {
     outputs,

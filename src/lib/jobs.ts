@@ -15,7 +15,7 @@ export class JobError extends Error {
   }
 }
 
-type Task = "image" | "video" | "scene_video" | "voice" | "music" | "assemble";
+type Task = "image" | "video" | "scene_video" | "voice" | "music" | "assemble" | "avatar";
 
 /** Can this user start new billable work right now? Throws a JobError if not. */
 export async function assertCanStart(

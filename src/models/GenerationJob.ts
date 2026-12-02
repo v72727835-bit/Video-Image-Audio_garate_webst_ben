@@ -11,7 +11,7 @@ const jobSchema = new Schema(
     sceneIndex: { type: Number },
     task: {
       type: String,
-      enum: ["image", "video", "scene_video", "voice", "music", "assemble"],
+      enum: ["image", "video", "scene_video", "voice", "music", "assemble", "avatar"],
       required: true,
     },
     provider: { type: String, default: "" },

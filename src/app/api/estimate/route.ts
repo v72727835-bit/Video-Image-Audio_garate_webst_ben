@@ -12,8 +12,8 @@ export async function GET(req: Request) {
     if (!session) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
     const url = new URL(req.url);
     const t = url.searchParams.get("task");
-    const task = t === "video" || t === "voice" || t === "music" ? t : "image";
-    const max = task === "voice" ? 300 : task === "music" ? 120 : 60;
+    const task = t === "video" || t === "voice" || t === "music" || t === "avatar" ? t : "image";
+    const max = task === "voice" ? 300 : task === "music" ? 120 : task === "avatar" ? 120 : 60;
     const units = Math.max(1, Math.min(max, Number(url.searchParams.get("units")) || (task === "image" ? 4 : 5)));
     await connectDB();
     const user = await User.findById(session.id).select("plan credits");

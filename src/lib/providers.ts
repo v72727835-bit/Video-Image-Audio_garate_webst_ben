@@ -6,7 +6,7 @@ import { JobError } from "./jobs";
 
 export const PLAN_RANK: Record<string, number> = { free: 0, starter: 1, premium: 2, business: 3 };
 
-export type Task = "image" | "video" | "voice" | "music";
+export type Task = "image" | "video" | "voice" | "music" | "avatar";
 
 export interface ModelLean {
   key: string;
@@ -32,6 +32,8 @@ const DEFAULTS = [
   { key: "elevenlabs-tts", provider: "elevenlabs", name: "ElevenLabs voice", task: "voice", tier: "standard", unit: "second", creditsPerUnit: 1, requiresKey: "ELEVENLABS_API_KEY", minPlan: "starter", priority: 10, qualityScore: 9 },
   { key: "mock-voice", provider: "mock", name: "Subtitles only (no voice)", task: "voice", tier: "budget", unit: "second", creditsPerUnit: 0, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 3, notes: "No voice is generated — captions are burned in instead." },
   { key: "elevenlabs-music", provider: "elevenlabs", name: "ElevenLabs music", task: "music", tier: "standard", unit: "second", creditsPerUnit: 3, requiresKey: "ELEVENLABS_API_KEY", minPlan: "starter", priority: 10, qualityScore: 9, notes: "Text-to-music. The rate is a starting estimate — compare it with your ElevenLabs usage and adjust. Needs a paid ElevenLabs plan and a key allowed to use Music." },
+  { key: "elevenlabs-avatar", provider: "elevenlabs", name: "ElevenLabs talking avatar", task: "avatar", tier: "premium", unit: "second", creditsPerUnit: 12, requiresKey: "ELEVENLABS_API_KEY", minPlan: "premium", priority: 10, qualityScore: 9, notes: "Lip-synced talking-avatar video (ElevenLabs Flows). Needs an ElevenLabs Pro plan and a key allowed for video." },
+  { key: "mock-avatar", provider: "mock", name: "Demo avatar engine", task: "avatar", tier: "budget", unit: "second", creditsPerUnit: 8, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 3, notes: "Demo only — placeholder talking clip. Used when no real provider key is configured." },
   { key: "mock-music", provider: "mock", name: "Synth music bed", task: "music", tier: "budget", unit: "second", creditsPerUnit: 0.5, requiresKey: "", minPlan: "free", priority: 90, qualityScore: 4, notes: "Generated ambient pad. No external music API is integrated yet." },
 ] as const;
 

@@ -1,136 +1,257 @@
 "use client";
 
-import { Plus, Check, Type, Palette as PaletteIcon, Sparkles, Image as ImageIcon } from "lucide-react";
-import { artGradient } from "@/lib/art";
-import { Button } from "@/components/ui/Button";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Loader2, Upload, Palette as PaletteIcon, Type, Image as ImageIcon, Layers, Download } from "lucide-react";
+import { cn } from "@/lib/cn";
 
-const palettes = [
-  { name: "Neon Noir", colors: ["#0b0b12", "#8b5cf6", "#22d3ee", "#f472b6", "#fbbf24"], active: true },
-  { name: "Golden Hour", colors: ["#1a1208", "#f4d8a6", "#fb7185", "#a78bfa", "#2dd4bf"], active: false },
-  { name: "Cold Steel", colors: ["#0a0f14", "#38bdf8", "#94a3b8", "#e2e8f0", "#6366f1"], active: false },
-];
+interface Color { hex: string; role: string }
+interface Font { name: string; role: string }
+interface Kit {
+  name: string; tagline: string; category: string; voice: string;
+  logoAssetId: string | null; logoUrl: string; colors: Color[]; fonts: Font[];
+}
+interface Asset { id: string; name: string; url: string; kind: string }
 
-const styles = [
-  { name: "Noir / Cinematic", desc: "High contrast, moody, 35mm grain", seed: "noir" },
-  { name: "Product Studio", desc: "Clean light, soft shadows, premium", seed: "product" },
-  { name: "Anime Pastel", desc: "Soft palette, bold lines, dreamy", seed: "anime" },
-  { name: "Documentary", desc: "Natural light, realistic, handheld", seed: "doc" },
+const FORMATS = [
+  { key: "16:9", label: "YouTube 16:9" },
+  { key: "9:16", label: "Reel 9:16" },
+  { key: "1:1", label: "Square 1:1" },
+  { key: "4:5", label: "Feed 4:5" },
 ];
 
 export default function BrandPage() {
+  const logoRef = useRef<HTMLInputElement>(null);
+  const [kit, setKit] = useState<Kit | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState(false);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [exportAsset, setExportAsset] = useState("");
+  const [formats, setFormats] = useState<string[]>(["16:9", "9:16", "1:1"]);
+  const [applyLogo, setApplyLogo] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [outputs, setOutputs] = useState<{ format: string; url: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadKit = useCallback(async () => {
+    const r = await fetch("/api/brand");
+    if (r.ok) setKit((await r.json()).kit);
+  }, []);
+  const loadAssets = useCallback(async () => {
+    const r = await fetch("/api/assets");
+    if (r.ok) {
+      const d = await r.json();
+      setAssets(d.items);
+      setExportAsset((s) => s || d.items[0]?.id || "");
+    }
+  }, []);
+  useEffect(() => { loadKit(); loadAssets(); }, [loadKit, loadAssets]);
+
+  async function save(patch: Partial<Kit>) {
+    if (!kit) return;
+    setSaving(true);
+    const r = await fetch("/api/brand", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...kit, ...patch }),
+    });
+    if (r.ok) {
+      setKit((await r.json()).kit);
+      setSavedAt(true);
+      setTimeout(() => setSavedAt(false), 1500);
+    }
+    setSaving(false);
+  }
+
+  async function uploadLogo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", "logo");
+    fd.append("name", "Brand logo");
+    const r = await fetch("/api/assets", { method: "POST", body: fd });
+    if (r.ok) {
+      const d = await r.json();
+      await loadAssets();
+      await save({ logoAssetId: d.asset.id });
+    }
+    if (logoRef.current) logoRef.current.value = "";
+  }
+
+  async function runExport() {
+    if (!exportAsset || !formats.length) return;
+    setExporting(true);
+    setError(null);
+    setOutputs([]);
+    try {
+      const r = await fetch("/api/brand/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId: exportAsset, formats, applyLogo }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Export failed");
+      setOutputs(d.outputs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  if (!kit) {
+    return <div className="flex h-40 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-brand-light" /></div>;
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Brand Kit</h1>
-          <p className="mt-1.5 text-sm text-muted">
-            Lock your identity so every render stays unmistakably yours.
-          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Brand Studio</h1>
+          <p className="mt-1.5 text-sm text-muted">Your brand identity, applied across every image, video and ad.</p>
         </div>
-        <Button size="md">
-          <Plus className="h-4 w-4" /> New kit
-        </Button>
+        <button
+          onClick={() => save({})}
+          disabled={saving}
+          className="btn-sheen inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-r from-brand-light to-indigo px-5 text-sm font-medium text-white"
+        >
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          {savedAt ? "Saved" : "Save brand kit"}
+        </button>
       </div>
 
-      {/* Palettes */}
-      <section>
-        <div className="mb-4 flex items-center gap-2">
-          <PaletteIcon className="h-4 w-4 text-brand-light" />
-          <h2 className="font-display text-base font-semibold text-ink">Color palettes</h2>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {palettes.map((p) => (
-            <div
-              key={p.name}
-              className={`card overflow-hidden p-0 transition-all ${p.active ? "ring-1 ring-brand/50" : "hover:border-brand/30"}`}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Identity + logo */}
+        <div className="card p-5">
+          <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><ImageIcon className="h-4 w-4 text-brand-light" /> Brand identity</p>
+          <div className="flex items-start gap-4">
+            <button
+              onClick={() => logoRef.current?.click()}
+              className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-surface text-faint hover:border-brand/40"
             >
-              <div className="flex h-24">
-                {p.colors.map((c) => (
-                  <div key={c} className="flex-1" style={{ background: c }} />
-                ))}
-              </div>
-              <div className="flex items-center justify-between p-4">
-                <div>
-                  <p className="text-sm font-semibold text-ink">{p.name}</p>
-                  <p className="text-xs text-faint">{p.colors.length} colors</p>
-                </div>
-                {p.active ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-teal/15 px-2.5 py-1 text-xs text-teal">
-                    <Check className="h-3 w-3" /> Active
-                  </span>
-                ) : (
-                  <button className="text-xs text-brand-light hover:text-brand">Apply</button>
-                )}
-              </div>
+              {kit.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={kit.logoUrl} alt="logo" className="h-full w-full object-contain p-2" />
+              ) : (
+                <div className="text-center text-xs"><Upload className="mx-auto mb-1 h-5 w-5" />Logo</div>
+              )}
+            </button>
+            <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadLogo} className="hidden" />
+            <div className="flex-1 space-y-2">
+              <Field label="Brand name" value={kit.name} onChange={(v) => setKit({ ...kit, name: v })} />
+              <Field label="Tagline" value={kit.tagline} onChange={(v) => setKit({ ...kit, tagline: v })} />
+              <Field label="Category" value={kit.category} onChange={(v) => setKit({ ...kit, category: v })} />
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Logos + Typography */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <ImageIcon className="h-4 w-4 text-brand-light" />
-            <h2 className="font-display text-base font-semibold text-ink">Logos</h2>
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            {["light", "dark", "mark"].map((v) => (
-              <div key={v} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-line bg-base/40">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-light to-indigo text-white">
-                  <Sparkles className="h-5 w-5" />
-                </span>
-                <span className="text-[11px] capitalize text-faint">{v}</span>
+        </div>
+
+        {/* Colours */}
+        <div className="card p-5">
+          <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><PaletteIcon className="h-4 w-4 text-brand-light" /> Brand colours</p>
+          <div className="flex flex-wrap gap-3">
+            {kit.colors.map((c, i) => (
+              <div key={i} className="text-center">
+                <label className="block h-14 w-14 cursor-pointer overflow-hidden rounded-xl border border-line" style={{ background: c.hex }}>
+                  <input
+                    type="color"
+                    value={c.hex.length === 7 ? c.hex : "#8b5cf6"}
+                    onChange={(e) => {
+                      const colors = [...kit.colors];
+                      colors[i] = { ...c, hex: e.target.value };
+                      setKit({ ...kit, colors });
+                    }}
+                    className="h-full w-full cursor-pointer opacity-0"
+                  />
+                </label>
+                <p className="mt-1 text-[10px] text-faint">{c.role}</p>
+                <p className="text-[10px] text-muted">{c.hex}</p>
               </div>
             ))}
-            <button className="flex aspect-square items-center justify-center rounded-xl border border-dashed border-line text-muted hover:border-brand/40 hover:text-ink">
-              <Plus className="h-5 w-5" />
-            </button>
           </div>
-        </section>
-
-        <section className="card p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Type className="h-4 w-4 text-brand-light" />
-            <h2 className="font-display text-base font-semibold text-ink">Typography</h2>
+          <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-ink"><Type className="h-4 w-4 text-brand-light" /> Fonts</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {kit.fonts.map((f, i) => (
+              <span key={i} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink-soft">
+                {f.name} <span className="text-faint">· {f.role}</span>
+              </span>
+            ))}
           </div>
-          <div className="space-y-4">
-            <div className="rounded-xl border border-line bg-base/40 p-4">
-              <p className="text-xs text-faint">Display · Sora</p>
-              <p className="font-display text-2xl font-bold text-ink">The quick cut</p>
-            </div>
-            <div className="rounded-xl border border-line bg-base/40 p-4">
-              <p className="text-xs text-faint">Body · Geist Sans</p>
-              <p className="text-sm text-ink-soft">
-                Narration and captions render in a clean, legible sans across every scene.
-              </p>
-            </div>
-          </div>
-        </section>
+        </div>
       </div>
 
-      {/* Style presets */}
-      <section>
-        <div className="mb-4 flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-brand-light" />
-          <h2 className="font-display text-base font-semibold text-ink">Style presets</h2>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {styles.map((s) => (
-            <div key={s.name} className="card group overflow-hidden transition-all hover:-translate-y-1 hover:border-brand/40">
-              <div className="relative aspect-[4/3] overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={artGradient(s.seed, 400, 300)} alt={s.name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-surface via-transparent" />
-              </div>
-              <div className="p-4">
-                <p className="text-sm font-semibold text-ink">{s.name}</p>
-                <p className="mt-1 text-xs text-muted">{s.desc}</p>
-              </div>
+      {/* Multi-format export */}
+      <div className="card p-5">
+        <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><Layers className="h-4 w-4 text-brand-light" /> Multi-format export</p>
+        <p className="mb-4 text-sm text-muted">Pick an image and render it to platform-ready sizes, optionally stamped with your logo.</p>
+
+        {assets.length === 0 ? (
+          <p className="text-sm text-muted">Upload or generate an image first (in Assets or the Product Studio).</p>
+        ) : (
+          <>
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {assets.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setExportAsset(a.id)}
+                  className={cn("h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2", exportAsset === a.id ? "border-brand" : "border-transparent")}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={a.url} alt={a.name} className="h-full w-full object-cover" />
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {FORMATS.map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => setFormats((p) => (p.includes(f.key) ? p.filter((x) => x !== f.key) : [...p, f.key]))}
+                  className={cn("rounded-lg border px-3 py-1.5 text-xs font-medium", formats.includes(f.key) ? "border-brand/50 bg-brand/15 text-brand-light" : "border-line text-muted")}
+                >
+                  {f.label}
+                </button>
+              ))}
+              <label className="ml-2 inline-flex items-center gap-1.5 text-xs text-muted">
+                <input type="checkbox" checked={applyLogo} onChange={(e) => setApplyLogo(e.target.checked)} /> Stamp logo
+              </label>
+              <button
+                onClick={runExport}
+                disabled={exporting || !exportAsset || !formats.length}
+                className="btn-sheen ml-auto inline-flex h-9 items-center gap-2 rounded-full bg-gradient-to-r from-brand-light to-indigo px-4 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />} Export
+              </button>
+            </div>
+          </>
+        )}
+        {error && <p className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+        {outputs.length > 0 && (
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {outputs.map((o) => (
+              <div key={o.url} className="card overflow-hidden p-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={o.url} alt={o.format} className="aspect-square w-full object-cover" />
+                <div className="flex items-center justify-between p-2 text-xs">
+                  <span className="text-ink-soft">{o.format}</span>
+                  <a href={o.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-light"><Download className="h-3 w-3" /></a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] uppercase tracking-wide text-faint">{label}</label>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-sm text-ink outline-none focus:border-brand/50"
+      />
     </div>
   );
 }

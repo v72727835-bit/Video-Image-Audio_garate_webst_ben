@@ -144,6 +144,38 @@ export async function muxNarration(videoFile: string, audioFile: string, outFile
   await ff(args, 240_000);
 }
 
+/** Resize/crop a still image to an exact WxH (cover), optionally overlaying a
+ *  brand logo in a corner. Used by Brand Studio multi-format export. No provider
+ *  cost — a pure local FFmpeg transform. */
+export async function exportImageFormat(
+  src: string,
+  out: string,
+  o: { width: number; height: number; logo?: string; position?: "br" | "bl" | "tr" | "tl" }
+) {
+  const { width: W, height: H, logo, position = "br" } = o;
+  const pad = Math.round(W * 0.025);
+  const pos: Record<string, string> = {
+    br: `W-w-${pad}:H-h-${pad}`,
+    bl: `${pad}:H-h-${pad}`,
+    tr: `W-w-${pad}:${pad}`,
+    tl: `${pad}:${pad}`,
+  };
+  const args: string[] = ["-i", src];
+  if (logo) args.push("-i", logo);
+  const cover = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+  if (logo) {
+    const logoW = Math.round(W * 0.18);
+    args.push(
+      "-filter_complex",
+      `[0:v]${cover}[bg];[1:v]scale=${logoW}:-1[lg];[bg][lg]overlay=${pos[position]}:format=auto,format=rgba`,
+    );
+  } else {
+    args.push("-vf", cover);
+  }
+  args.push("-frames:v", "1", out);
+  await ff(args, 60_000);
+}
+
 /* ---------------------------- dimensions ---------------------------- */
 
 export function dimsFor(aspect: string): [number, number] {

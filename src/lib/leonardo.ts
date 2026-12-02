@@ -35,13 +35,20 @@ function authHeaders(apiKey: string) {
   };
 }
 
-/** Pull a human-readable message out of Leonardo's two error shapes. */
-function leoError(data: unknown, fallback: string): string {
-  const d = data as
-    | { error?: string; errors?: { message?: string }[]; code?: string }
-    | undefined;
-  if (d?.error) return d.error;
-  if (d?.errors?.length) return d.errors.map((e) => e.message).filter(Boolean).join("; ") || fallback;
+/** Pull a human-readable message out of Leonardo's several error shapes. */
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+function leoError(data: any, fallback: string): string {
+  // Array of validation errors: [{ message, errors:[{message}] }]
+  const node = Array.isArray(data) ? data[0] : data;
+  if (!node) return fallback;
+  if (typeof node === "string") return node;
+  if (node.error) return node.error;
+  const inner = node.errors;
+  if (Array.isArray(inner) && inner.length) {
+    const msg = inner.map((e: any) => e?.message || e?.extensions?.message).filter(Boolean).join("; ");
+    if (msg) return msg;
+  }
+  if (node.message) return node.message;
   return fallback;
 }
 
@@ -276,15 +283,20 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
     };
   }
 
-  // Try the configured model first, then a short list of widely-available
-  // fallbacks — so a model that isn't enabled on this account doesn't block us.
+  // Some models require a `mode` (FAST | QUALITY | ULTRA); others reject it.
+  const modeVal = opts.quality === "standard" ? "FAST" : "QUALITY";
+  const needsMode = (m: string) => /lightning|phoenix|lucid|kino|anime|album|vision|diffusion/i.test(m);
+  const paramsFor = (m: string) => (needsMode(m) ? { ...baseParams, mode: modeVal } : { ...baseParams });
+
+  // Try the configured model first, then widely-available fallbacks — so a model
+  // that isn't enabled on this account doesn't block us.
   const candidates = Array.from(
     new Set([
       opts.modelId,
       hasRef ? EDIT_MODEL() : IMAGE_MODEL(),
       IMAGE_MODEL(),
       "lightning-xl",
-      "phoenix-1.0",
+      "phoenix-v1.0",
       "flux-dev",
     ].filter(Boolean) as string[])
   );
@@ -294,7 +306,7 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
   let lastErr: unknown;
   for (const m of candidates) {
     try {
-      const r = await createGeneration(apiKey, m, baseParams);
+      const r = await createGeneration(apiKey, m, paramsFor(m));
       generationId = r.generationId;
       apiCreditCost = r.apiCreditCost;
       break;

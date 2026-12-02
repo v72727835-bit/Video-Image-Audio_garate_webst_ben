@@ -21,11 +21,18 @@ JWT (httpOnly cookie) · FFmpeg · Leonardo.ai · Razorpay
 | Retries (bounded), fail-over, no retry after timeout, auto-refund, stale-job recovery | ✅ works |
 | Kill switch, plan gating, spend caps, concurrency caps (admin, audited) | ✅ works |
 | Publish approval gate, per-user isolation, encrypted provider keys | ✅ works |
-| **Real** video/image from Leonardo | ⚠️ adapter built, **not yet run with a live key** |
-| **Real** voice (ElevenLabs) | ⚠️ adapter built, not run with a key |
-| Text-to-music (ElevenLabs) | ⚠️ adapter built; not yet run with a live key and paid plan. Falls back to a synthesized bed |
+| Image & Product Studio (product→image, photoshoot/remove-bg, product→video) | ✅ works (demo engine; real via Leonardo v2) |
+| Brand Studio (brand kit + 1:1/9:16/16:9 export with logo) | ✅ works |
+| AI Clone Studio (voice clone with recorded consent + revocation) | ✅ works (needs ElevenLabs key to clone) |
+| AI Actor Studio (talking avatar + lip-sync) | ✅ works (demo; real via ElevenLabs Flows, Pro plan) |
+| Ad Campaign Studio (AI creative + authorize-before-launch gate) | ✅ works |
+| Finance: customer wallet, transactions, monthly budget | ✅ works |
+| Master Brain: 26-role taxonomy + typed task contract (trace/task ids) | ✅ works |
+| Admin MFA (TOTP) · signed media URLs · account/data deletion | ✅ works |
+| **Real** video/image from Leonardo (v2 API) | ⚠️ adapter built, prove with a live key |
+| **Real** voice / avatar / music (ElevenLabs) | ⚠️ adapters built; need an ElevenLabs (Pro) key to prove |
 | Razorpay payments | ⚠️ built, never run with live keys |
-| MFA for admins · growth/marketing agents · cross-project memory · CDN storage | ❌ not built |
+| Marketing Autopilot · cross-project memory · CDN storage | ❌ not built (Phase 3 / later) |
 
 The **Compliance** page in the admin panel shows this live: it runs a real
 self-test and assigns PASS / PARTIAL / MISSING / UNVERIFIED from evidence.

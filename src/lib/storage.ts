@@ -61,6 +61,20 @@ export function fileSize(p: string) {
   }
 }
 
+/** Remove all on-disk media for a user (account deletion / retention). */
+export function purgeUserStorage(userId: string) {
+  if (!/^[a-f0-9]{24}$/i.test(userId)) return;
+  for (const sub of ["assets", "audio"]) {
+    fs.rmSync(path.join(STORAGE_ROOT, sub, userId), { recursive: true, force: true });
+  }
+}
+
+/** Remove one project's media folder. */
+export function purgeProjectStorage(projectId: string) {
+  if (!/^[a-f0-9]{24}$/i.test(projectId)) return;
+  fs.rmSync(path.join(STORAGE_ROOT, "projects", projectId), { recursive: true, force: true });
+}
+
 export function diskUsage(): { bytes: number; files: number } {
   let bytes = 0;
   let files = 0;

@@ -9,6 +9,10 @@ const adminSchema = new Schema(
     permissions: { type: [String], default: [] },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     lastLogin: { type: Date },
+    // Two-factor auth (TOTP). Secret is pending until the first code is verified.
+    totpEnabled: { type: Boolean, default: false },
+    totpSecret: { type: String, default: "" },
+    totpPending: { type: String, default: "" },
   },
   { timestamps: true }
 );

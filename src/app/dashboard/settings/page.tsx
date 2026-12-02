@@ -130,6 +130,61 @@ export default function SettingsPage() {
           </Button>
         </div>
       </div>
+
+      <DangerZone />
+    </div>
+  );
+}
+
+function DangerZone() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function del() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, confirm }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Could not delete the account");
+      window.location.href = "/";
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card border-danger/30 p-6">
+      <h2 className="font-display text-lg font-semibold text-danger">Delete account &amp; data</h2>
+      <p className="mt-1 text-sm text-muted">
+        Permanently deletes your account, creations, assets, projects, voice clones and brand kit. This cannot be undone.
+      </p>
+      {!open ? (
+        <button onClick={() => setOpen(true)} className="mt-4 rounded-full border border-danger/40 px-4 py-2 text-sm text-danger hover:bg-danger/10">
+          Delete my account
+        </button>
+      ) : (
+        <div className="mt-4 max-w-md space-y-3">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" className="w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-sm text-ink outline-none focus:border-danger/50" />
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder='Type DELETE to confirm' className="w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-sm text-ink outline-none focus:border-danger/50" />
+          {error && <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+          <div className="flex gap-2">
+            <button onClick={del} disabled={busy || confirm !== "DELETE" || !password} className="rounded-full bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+              {busy ? "Deleting…" : "Permanently delete"}
+            </button>
+            <button onClick={() => setOpen(false)} className="rounded-full border border-line px-4 py-2 text-sm text-ink-soft">Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { connectDB } from "./db";
 import { SelfTestRun } from "@/models/SelfTestRun";
 import { GenerationJob } from "@/models/GenerationJob";
 import { Payment } from "@/models/Payment";
+import { Admin } from "@/models/Admin";
 import { ActivityLog } from "@/models/ActivityLog";
 import { getKey } from "./keys";
 import { loadBlueprintRoles, mapBlueprintRoles, blueprintSummary } from "./blueprintRoles";
@@ -50,12 +51,13 @@ export async function computeMatrix() {
   ]);
   const realJobs = async (task: string[], provider: string) =>
     GenerationJob.countDocuments({ provider, task: { $in: task }, status: "succeeded" });
-  const [leoVideoJobs, leoImageJobs, voiceJobs, paidCount, auditCount] = await Promise.all([
+  const [leoVideoJobs, leoImageJobs, voiceJobs, paidCount, auditCount, mfaEnabledAdmins] = await Promise.all([
     realJobs(["video", "scene_video"], "leonardo"),
     realJobs(["image"], "leonardo"),
     realJobs(["voice"], "elevenlabs"),
     Payment.countDocuments({ status: "paid" }),
     ActivityLog.countDocuments(),
+    Admin.countDocuments({ totpEnabled: true }),
   ]);
   const bp = mapBlueprintRoles(await loadBlueprintRoles());
   const bps = blueprintSummary(bp);
@@ -109,7 +111,9 @@ export async function computeMatrix() {
         ? { status: "UNVERIFIED", evidence: "Razorpay keys are configured", gap: "No successful payment has been recorded yet." }
         : { status: "PARTIAL", evidence: "Order creation, signature verification, plan activation and expiry are built", gap: "Never exercised with live Razorpay keys. Invoices and cancellation flows are not built." });
   add("memory", G3, "Project memory", { status: "PARTIAL", evidence: "Each project keeps its brief, scenes, prompts, versions and QC history", gap: "No cross-project reference memory (characters, brand kit, semantic recall). The Characters and Brand Kit pages are UI mock-ups." });
-  add("assets", G3, "Asset storage", { status: "PARTIAL", evidence: "Generated media is stored per project, access-controlled and downloadable", gap: "Stored on the server disk — no object storage or CDN. The Assets page is a UI mock-up." });
+  add("assets", G3, "Asset storage", { status: "PARTIAL", evidence: "Uploaded products/logos and generated media are stored per user, access-controlled, downloadable, with rights metadata", gap: "Stored on the server disk — no object storage or CDN yet." });
+  add("signed_urls", G3, "Signed, time-limited media URLs", { status: "PASS", evidence: "HMAC-signed, expiring URLs can be minted for a video without a session; public sharing goes through an approval token", gap: "" });
+  add("retention", G3, "Data retention / right to erasure", { status: "PASS", evidence: "A user can permanently delete their account, creations, assets, projects, clones and brand kit (password-confirmed); clones are revoked at the provider", gap: "The append-only ledger is kept for financial integrity but de-linked." });
   {
     const t = fromTests(["health"], "Health endpoint and an admin System page cover database, FFmpeg, storage, stuck jobs and failure rate");
     // without external alerting this can never be a full PASS
@@ -120,7 +124,20 @@ export async function computeMatrix() {
   add("audit", G3, "Audit trail", auditCount > 0
     ? { status: "PASS", evidence: `${auditCount} audit entries; append-only; rate/limit changes record old → new value and a reason`, gap: "" }
     : { status: "UNVERIFIED", evidence: "", gap: "No audit entries yet." });
-  add("mfa", G3, "Multi-factor login for admins", { status: "MISSING", evidence: "", gap: "Admin login is email + password only." });
+  add("mfa", G3, "Multi-factor login for admins",
+    mfaEnabledAdmins > 0
+      ? { status: "PASS", evidence: `TOTP two-factor is built and enabled on ${mfaEnabledAdmins} admin account(s)`, gap: "" }
+      : { status: "PARTIAL", evidence: "TOTP two-factor is built (Admin → Security)", gap: "No admin has enabled it yet — turn it on to pass." });
+
+  /* ---- v2.1 studios ---- */
+  const G5 = "v2.1 studios (Product, Brand, Actor, Clone, Ads, Finance)";
+  add("product", G5, "Product-to-image, photoshoot and product-to-video", { status: leoKey ? "UNVERIFIED" : "PARTIAL", evidence: "Upload a product, lock it as a reference, then generate ad images, a background-removed photoshoot or a product video (demo engine proven)", gap: leoKey ? "Not yet run with a live Leonardo key." : "Real Leonardo output is unproven without a key." });
+  add("brand", G5, "Brand kit and multi-format export", { status: "PASS", evidence: "Brand identity (logo, colours, fonts) and one-click export to 1:1 / 9:16 / 16:9 with logo stamp (FFmpeg)", gap: "" });
+  add("actor", G5, "Talking avatars with lip-sync", { status: elevenKey ? "UNVERIFIED" : "PARTIAL", evidence: "Avatar image + script → ElevenLabs TTS → lip-synced talking video (Flows API); demo fallback proven", gap: "Needs an ElevenLabs Pro plan/key to prove the real avatar." });
+  add("clone", G5, "Voice clone with consent and revocation", { status: elevenKey ? "UNVERIFIED" : "PARTIAL", evidence: "Consent is recorded (who authorized, statement, time, IP); clones can be revoked (deleted at the provider) with an audit trail", gap: elevenKey ? "Not yet run with a live key." : "Cloning needs an ElevenLabs key to prove." });
+  add("adcampaign", G5, "Ad campaign package with authorization gate", { status: "PASS", evidence: "Goal/audience/budget → AI hooks, script, CTAs and ad copy; launch requires explicit, recorded authorization — nothing is auto-launched", gap: "External ad-platform posting/spend is intentionally not connected." });
+  add("finance", G5, "Customer wallet, transactions and budgets", { status: "PASS", evidence: "Wallet (available/held/used/returned), full transaction history, self-set monthly budget enforced before jobs, INR value", gap: "" });
+  add("consent", G5, "Rights, consent and likeness controls", { status: "PASS", evidence: "Assets carry source/license/commercial-use/consent; real-person voice cloning is consent-gated and revocable", gap: "" });
 
   /* ---- Agents ---- */
   const G4 = "Agent roles & workflows";

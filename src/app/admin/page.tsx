@@ -9,6 +9,8 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [mfa, setMfa] = useState(false);
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,10 +23,16 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, code }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Login failed");
+      if (!res.ok) {
+        if (data?.code === "mfa_required" || data?.code === "mfa_invalid") {
+          setMfa(true);
+          throw new Error(data?.code === "mfa_invalid" ? data.error : "Enter your 6-digit authenticator code.");
+        }
+        throw new Error(data?.error || "Login failed");
+      }
       router.push("/admin/dashboard");
       router.refresh();
     } catch (err) {
@@ -97,6 +105,20 @@ export default function AdminLoginPage() {
                 </button>
               </div>
             </div>
+
+            {mfa && (
+              <div>
+                <label className="mb-1.5 block text-sm text-ink-soft">Authenticator code</label>
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="6-digit code"
+                  inputMode="numeric"
+                  autoFocus
+                  className="w-full rounded-xl border border-line bg-base/60 py-3 px-4 text-center text-lg tracking-[0.3em] text-ink placeholder:text-faint placeholder:tracking-normal placeholder:text-sm outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
+                />
+              </div>
+            )}
 
             {error && (
               <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">

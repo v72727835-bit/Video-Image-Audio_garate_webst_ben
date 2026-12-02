@@ -1,4 +1,5 @@
 import {
+  Lock,
   LayoutDashboard,
   Users,
   GalleryVerticalEnd,
@@ -72,6 +73,7 @@ export const adminGroups: AdminNavGroup[] = [
       { label: "Admins", href: "/admin/admins", icon: ShieldCheck, perm: "admins" },
       { label: "API Keys", href: "/admin/apikeys", icon: KeyRound, perm: "apikeys" },
       { label: "Activity", href: "/admin/activity", icon: ScrollText, perm: "activity" },
+      { label: "Security (2FA)", href: "/admin/security", icon: Lock },
       { label: "Settings", href: "/admin/settings", icon: Settings, perm: "settings" },
     ],
   },

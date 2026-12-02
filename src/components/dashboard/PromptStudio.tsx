@@ -16,6 +16,8 @@ import { cn } from "@/lib/cn";
 
 const ratios = ["16:9", "1:1", "9:16", "4:3"];
 const durations = [4, 6, 10, 15];
+const imageCounts = [1, 2, 4];
+const qualities = ["standard", "high"] as const;
 
 const suggestions: Record<string, string[]> = {
   image: [
@@ -46,6 +48,12 @@ export function PromptStudio({
   const [prompt, setPrompt] = useState("");
   const [ratio, setRatio] = useState(kind === "video" ? "16:9" : "1:1");
   const [duration, setDuration] = useState(6);
+  const [imageCount, setImageCount] = useState(1);
+  const [quality, setQuality] = useState<(typeof qualities)[number]>("high");
+  const [withVoice, setWithVoice] = useState(false);
+  const [voiceText, setVoiceText] = useState("");
+  const [voiceName, setVoiceName] = useState("");
+  const [voiceStyle, setVoiceStyle] = useState("natural, clear narration");
 
   useEffect(() => {
     dispatch(fetchGenerations(kind));
@@ -65,7 +73,7 @@ export function PromptStudio({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    const units = kind === "video" ? duration : 4;
+    const units = kind === "video" ? duration : imageCount;
     fetch(`/api/estimate?task=${kind}&units=${units}`)
       .then(async (r) => ({ ok: r.ok, d: await r.json() }))
       .then(({ ok, d }) => {
@@ -82,7 +90,7 @@ export function PromptStudio({
     return () => {
       live = false;
     };
-  }, [kind, duration, user?.plan]);
+  }, [kind, duration, imageCount, user?.plan]);
   const estimate = quote?.credits ?? 0;
 
   async function onGenerate() {
@@ -93,7 +101,7 @@ export function PromptStudio({
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const res = await dispatch(
-      createGeneration({ kind, prompt, aspectRatio: ratio, duration, idempotencyKey })
+      createGeneration({ kind, prompt, aspectRatio: ratio, duration, imageCount, quality, withVoice, voiceText, voiceName, voiceStyle, idempotencyKey })
     );
     if (createGeneration.fulfilled.match(res)) {
       dispatch(setCredits(res.payload.credits));
@@ -148,6 +156,10 @@ export function PromptStudio({
               </div>
             </Control>
 
+            {kind === "image" && <Control label="Images per generation"><div className="flex gap-1.5">{imageCounts.map((n) => <Chip key={n} active={imageCount === n} onClick={() => setImageCount(n)}>{n}</Chip>)}</div></Control>}
+
+            <Control label="Quality"><div className="flex gap-1.5">{qualities.map((q) => <Chip key={q} active={quality === q} onClick={() => setQuality(q)}>{q}</Chip>)}</div></Control>
+
             {kind === "video" && (
               <Control label="Duration">
                 <div className="flex gap-1.5">
@@ -163,6 +175,8 @@ export function PromptStudio({
                 </div>
               </Control>
             )}
+
+            {kind === "video" && <div className="basis-full border-t border-line pt-4"><label className="flex items-center gap-2 text-sm text-ink-soft"><input type="checkbox" checked={withVoice} onChange={(e) => setWithVoice(e.target.checked)} className="accent-brand" /> Add spoken narration to this video</label>{withVoice && <div className="mt-3 grid gap-3 sm:grid-cols-2"><input value={voiceName} onChange={(e) => setVoiceName(e.target.value)} placeholder="Voice style/name (e.g. warm male narrator)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><input value={voiceStyle} onChange={(e) => setVoiceStyle(e.target.value)} placeholder="Tone (e.g. energetic, calm, dramatic)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><textarea value={voiceText} onChange={(e) => setVoiceText(e.target.value)} rows={2} placeholder="Narration script (leave blank to narrate your video prompt)" className="sm:col-span-2 w-full resize-y rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/></div>}</div>}
           </div>
 
           <div className="flex items-center gap-3">

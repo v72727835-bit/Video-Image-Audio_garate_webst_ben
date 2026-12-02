@@ -60,6 +60,7 @@ export interface GenImageOptions {
   modelId?: string;
   /** Product / style reference images (image-to-image). Switches to the edit model. */
   references?: ImageReference[];
+  quality?: "standard" | "high";
 }
 
 export interface GenVideoOptions {
@@ -221,12 +222,15 @@ async function pollGeneration(
 /* ---------------- Image generation ---------------- */
 
 export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
-  const { prompt, width = 1024, height = 1024, numImages = 4, apiKey = "", references } = opts;
+  const { prompt, width = 1024, height = 1024, numImages = 1, apiKey = "", references } = opts;
+  const scale = opts.quality === "standard" ? 0.75 : 1;
+  const w = Math.round(width * scale);
+  const h = Math.round(height * scale);
 
   if (!apiKey) {
     mockFault(prompt);
     await sleep(1400);
-    const outputs = mockImages(prompt + Date.now(), numImages, width, height);
+    const outputs = mockImages(prompt + Date.now(), numImages, w, h);
     return {
       outputs,
       thumbnail: outputs[0],
@@ -240,8 +244,8 @@ export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
   const model = opts.modelId || (hasRef ? EDIT_MODEL() : IMAGE_MODEL());
   const parameters: Record<string, unknown> = {
     prompt,
-    width: clamp8(width),
-    height: clamp8(height),
+    width: clamp8(w),
+    height: clamp8(h),
     quantity: Math.max(1, Math.min(8, numImages)),
   };
   if (hasRef) {

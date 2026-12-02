@@ -35,6 +35,10 @@ export async function POST(req: Request) {
     let text = "";
     let seconds = 0;
     let mood = "cinematic";
+    let singer = "";
+    let genre = "";
+    let tone = "";
+    const quality = body.quality === "standard" ? "standard" : "high";
     if (kind === "voice") {
       text = String(body.text || "").trim();
       if (text.length < 3) return NextResponse.json({ error: "Write the text you want narrated." }, { status: 400 });
@@ -44,6 +48,9 @@ export async function POST(req: Request) {
       seconds = narrationSeconds(text);
     } else {
       mood = MOODS.includes(body.mood) ? body.mood : "cinematic";
+      singer = String(body.singer || "").trim().slice(0, 100);
+      genre = String(body.genre || "").trim().slice(0, 100);
+      tone = String(body.tone || "").trim().slice(0, 100);
       seconds = Math.max(5, Math.min(120, Math.round(Number(body.seconds) || 30)));
       text = String(body.prompt || "").trim().slice(0, MAX_PROMPT);
     }
@@ -102,9 +109,10 @@ export async function POST(req: Request) {
         if (kind === "voice") {
           const key = await getKey("ELEVENLABS_API_KEY");
           const voiceId = (await getKey("ELEVENLABS_VOICE_ID")) || "21m00Tcm4TlvDq8ikWAM";
-          await synthesizeSpeech(text, file, key, voiceId);
+          await synthesizeSpeech(text, file, key, voiceId, { quality });
         } else {
-          await generateMusic(m, file, { prompt: text, seconds, mood });
+          const musicPrompt = [text, singer && `vocal style: ${singer}`, genre && `genre: ${genre}`, tone && `vocal delivery: ${tone}`].filter(Boolean).join(", ");
+          await generateMusic(m, file, { prompt: musicPrompt, seconds, mood });
         }
       },
     });
@@ -122,7 +130,7 @@ export async function POST(req: Request) {
       _id: genId,
       user: user._id,
       kind: "audio",
-      prompt: kind === "voice" ? text : aiMusic ? `Music · ${text}` : `Music · ${mood} · ${seconds}s`,
+      prompt: kind === "voice" ? text : aiMusic ? `Music · ${text}${singer ? ` · ${singer}` : ""}${genre ? ` · ${genre}` : ""}${tone ? ` · ${tone}` : ""}` : `Music · ${mood} · ${seconds}s`,
       model: routed.model.name,
       duration: seconds,
       status: "completed",

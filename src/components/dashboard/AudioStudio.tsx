@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 type Mode = "voice" | "music";
 const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
 const LENGTHS = [15, 30, 60, 120];
+const AUDIO_QUALITIES = ["standard", "high"] as const;
 const MAX_PROMPT = 500;
 const IDEAS = [
   "Calm lo-fi beat for a travel vlog, soft piano and warm vinyl crackle",
@@ -28,6 +29,11 @@ export function AudioStudio() {
   const [text, setText] = useState("");
   const [mood, setMood] = useState("cinematic");
   const [prompt, setPrompt] = useState("");
+  const [singer, setSinger] = useState("");
+  const [genre, setGenre] = useState("");
+  const [tone, setTone] = useState("");
+  const [songMood, setSongMood] = useState("cinematic");
+  const [quality, setQuality] = useState<(typeof AUDIO_QUALITIES)[number]>("high");
   const [seconds, setSeconds] = useState(30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +88,11 @@ export function AudioStudio() {
           kind: mode,
           text,
           prompt,
-          mood,
+          mood: songMood,
+          singer,
+          genre,
+          tone,
+          quality,
           seconds,
           idempotencyKey: crypto.randomUUID(),
         }),
@@ -141,6 +151,7 @@ export function AudioStudio() {
           <div className="mt-5 space-y-5">
             {aiMusic ? (
               <div>
+                <div className="mb-3 grid gap-3 sm:grid-cols-2"><input value={singer} onChange={(e) => setSinger(e.target.value)} placeholder="Singer style (e.g. soft female indie vocal)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><input value={genre} onChange={(e) => setGenre(e.target.value)} placeholder="Genre (e.g. folk, pop, devotional)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><input value={tone} onChange={(e) => setTone(e.target.value)} placeholder="Tone / delivery (e.g. soulful, energetic)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><select value={songMood} onChange={(e) => setSongMood(e.target.value)} className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink">{MOODS.map((m) => <option key={m} value={m}>{m}</option>)}</select></div>
                 <textarea
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
@@ -162,7 +173,7 @@ export function AudioStudio() {
                 </div>
                 <p className="mt-2 flex items-start gap-2 text-xs text-muted">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                  Music is composed by AI from your text. Describe the sound rather than naming artists or songs — those prompts are rejected.
+                  Describe the vocal qualities you want (for example, “soft female folk vocal”) rather than requesting a real singer’s cloned voice.
                 </p>
               </div>
             ) : (
@@ -196,6 +207,8 @@ export function AudioStudio() {
             </div>
           </div>
         )}
+
+        <div className="mt-4"><p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Audio quality</p><div className="flex gap-1.5">{AUDIO_QUALITIES.map((q) => <Chip key={q} active={quality === q} onClick={() => setQuality(q)}>{q}</Chip>)}</div></div>
 
         {noVoice && (
           <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber/30 bg-amber/10 px-3 py-2 text-sm text-amber">
@@ -248,7 +261,7 @@ export function AudioStudio() {
                   <span>
                     {g.model} · {g.creditsUsed ?? 0} cr · {new Date(g.createdAt).toLocaleDateString()}
                   </span>
-                  <a href={`${g.outputs[0]}?download=1`} className="inline-flex items-center gap-1 text-brand-light hover:text-brand">
+                  <a href={`${g.outputs[0]}?download=1`} download className="inline-flex items-center gap-1 text-brand-light hover:text-brand">
                     <Download className="h-3.5 w-3.5" /> Save
                   </a>
                 </div>

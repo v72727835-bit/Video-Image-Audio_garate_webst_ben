@@ -170,15 +170,19 @@ interface CreateResult {
 /** Pull a generation id out of whichever shape the API returns. */
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 function extractGenerationId(data: any): string | undefined {
+  const node = Array.isArray(data) ? data[0] : data;
   return (
-    data?.generationId ||
-    data?.id ||
-    data?.sdGenerationJob?.generationId ||
-    data?.motionVideoGenerationJob?.generationId ||
-    data?.motionSvdGenerationJob?.generationId ||
-    data?.generations_by_pk?.id ||
-    data?.job?.id ||
-    data?.data?.generationId
+    node?.generationId ||
+    node?.id ||
+    node?.generate?.generationId ||          // v2 envelope: { generate: { generationId } }
+    node?.generate?.id ||
+    node?.sdGenerationJob?.generationId ||
+    node?.motionVideoGenerationJob?.generationId ||
+    node?.motionSvdGenerationJob?.generationId ||
+    node?.generations_by_pk?.id ||
+    node?.job?.id ||
+    node?.data?.generationId ||
+    node?.data?.generate?.generationId
   );
 }
 
@@ -229,21 +233,35 @@ async function pollGeneration(
 ): Promise<string[]> {
   const { video, tries = video ? 60 : 30, intervalMs = video ? 4000 : 2500 } = opts;
   const headers = authHeaders(apiKey);
+  /* eslint-disable @typescript-eslint/no-explicit-any */
   for (let i = 0; i < tries; i++) {
     await sleep(intervalMs);
-    const res = await fetch(`${API_V1}/generations/${jobId}`, { headers });
-    if (res.status === 429) continue; // transient rate limit while polling
-    const data = await res.json().catch(() => ({}));
-    const gen = data?.generations_by_pk;
-    const status: string | undefined = gen?.status;
-    if (status === "COMPLETE") {
-      const out = urlsFrom(gen.generated_images || [], video);
+    // Try the v1 get-by-id first, then the v2 path, tolerating either shape.
+    let data: any = {};
+    for (const url of [`${API_V1}/generations/${jobId}`, `${API_V2}/generations/${jobId}`]) {
+      const res = await fetch(url, { headers });
+      if (res.status === 429) { data = {}; break; }
+      if (res.status === 404) continue; // wrong version — try the other
+      data = await res.json().catch(() => ({}));
+      break;
+    }
+    const gen = data?.generations_by_pk || data?.generation || data?.generate || data;
+    const status: string | undefined = (gen?.status || "").toString().toUpperCase();
+    const images = gen?.generated_images || gen?.images || gen?.results;
+    if (status === "COMPLETE" || status === "COMPLETED" || status === "FINISHED") {
+      const out = urlsFrom(images || [], video);
       if (out.length) return out;
       throw new Error("Leonardo completed but returned no output");
     }
-    if (status === "FAILED") throw new Error("Generation failed on Leonardo");
+    if (status === "FAILED" || status === "ERROR") throw new Error("Generation failed on Leonardo");
+    // Some responses return images without an explicit status — accept them.
+    if (images && images.length) {
+      const out = urlsFrom(images, video);
+      if (out.length) return out;
+    }
   }
   throw new Error("Generation timed out");
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 }
 
 /* ---------------- Image generation ---------------- */

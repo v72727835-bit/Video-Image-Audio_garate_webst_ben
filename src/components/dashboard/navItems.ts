@@ -7,7 +7,16 @@ import {
   Palette,
   Megaphone,
   Rocket,
+  Clapperboard,
+  ImageIcon,
+  AudioLines,
+  GalleryVerticalEnd,
+  Smile,
+  ListVideo,
+  FolderOpen,
+  ChartNoAxesColumn,
   Database,
+  Settings,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -25,7 +34,8 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Matches the v2.1 studio sidebar exactly.
+// Studios on top match the v2.1 mockup sidebar. Every other page in the app is
+// kept accessible below, grouped — nothing is removed.
 export const navGroups: NavGroup[] = [
   {
     label: "",
@@ -41,9 +51,28 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "divider",
+    label: "Quick Tools",
+    items: [
+      { label: "Text to Video", href: "/dashboard/video", icon: Clapperboard },
+      { label: "Text to Image", href: "/dashboard/image", icon: ImageIcon },
+      { label: "Voice & Music", href: "/dashboard/audio", icon: AudioLines },
+    ],
+  },
+  {
+    label: "Library",
+    items: [
+      { label: "My Creations", href: "/dashboard/gallery", icon: GalleryVerticalEnd },
+      { label: "Characters", href: "/dashboard/characters", icon: Smile },
+      { label: "Storyboard", href: "/dashboard/storyboard", icon: ListVideo },
+      { label: "Asset Library", href: "/dashboard/assets", icon: FolderOpen },
+      { label: "Analytics", href: "/dashboard/insights", icon: ChartNoAxesColumn, badge: "Pro" },
+    ],
+  },
+  {
+    label: "Account",
     items: [
       { label: "Finance & Credits", href: "/dashboard/billing", icon: Database },
+      { label: "Settings", href: "/dashboard/settings", icon: Settings },
       { label: "Admin Command Center", href: "/admin", icon: ShieldCheck, external: true },
     ],
   },

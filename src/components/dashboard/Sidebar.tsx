@@ -34,7 +34,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       {/* Nav */}
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
         {navGroups.map((group, gi) => (
-          <div key={gi} className={cn(group.label === "divider" && "mt-2 border-t border-line pt-2")}>
+          <div key={gi} className={cn(gi > 0 && "mt-2 border-t border-line pt-2")}>
+            {group.label && group.label !== "divider" && (
+              <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-faint">{group.label}</p>
+            )}
             {group.items.map((item) => {
               const active = isActive(item);
               return (

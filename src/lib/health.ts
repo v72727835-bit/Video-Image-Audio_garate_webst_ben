@@ -16,18 +16,49 @@ export interface Check {
   detail: string;
 }
 
-/** Cheap checks safe to expose to an uptime monitor. */
+/** Resolve a promise, or fall back to a default value if it takes too long.
+ * Keeps liveness/health checks from hanging on a slow or unreachable dependency. */
+export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(fallback);
+      }
+    }, ms);
+    p.then((v) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(v);
+      }
+    }).catch(() => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(fallback);
+      }
+    });
+  });
+}
+
+/** Cheap checks safe to expose to an uptime monitor. Both checks are bounded so
+ * this never hangs — the deploy healthcheck and uptime pings depend on that. */
 export async function quickHealth() {
   const t0 = Date.now();
-  let db = false;
-  try {
-    await connectDB();
-    await mongoose.connection.db?.admin().ping();
-    db = true;
-  } catch {
-    db = false;
-  }
-  const ff = await ffmpegStatus();
+  const [db, ff] = await Promise.all([
+    withTimeout(
+      (async () => {
+        await connectDB();
+        await mongoose.connection.db?.admin().ping();
+        return true;
+      })(),
+      2500,
+      false
+    ),
+    withTimeout(ffmpegStatus(), 2500, { available: false, version: "", ffprobe: false }),
+  ]);
   return { ok: db, db, dbMs: Date.now() - t0, ffmpeg: ff.available, time: new Date().toISOString() };
 }
 

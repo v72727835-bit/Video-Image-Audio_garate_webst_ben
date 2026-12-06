@@ -20,11 +20,25 @@ export async function connectDB() {
   }
   if (cached.conn) return cached.conn;
   if (!cached.promise) {
-    cached.promise = mongoose.connect(MONGODB_URI, {
-      dbName: process.env.MONGODB_DB || "lumina_studio",
-      bufferCommands: false,
-    });
+    // Fail fast instead of hanging ~30s on the mongoose default when Mongo is
+    // briefly unreachable, and clear the cached promise on failure so a later
+    // call can reconnect (otherwise one transient outage wedges the process).
+    cached.promise = mongoose
+      .connect(MONGODB_URI, {
+        dbName: process.env.MONGODB_DB || "lumina_studio",
+        bufferCommands: false,
+        serverSelectionTimeoutMS: 8000,
+      })
+      .catch((e) => {
+        cached.promise = null;
+        throw e;
+      });
   }
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (e) {
+    cached.promise = null;
+    throw e;
+  }
   return cached.conn;
 }

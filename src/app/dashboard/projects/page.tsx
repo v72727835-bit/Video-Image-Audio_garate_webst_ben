@@ -27,6 +27,26 @@ const tones = [
 ];
 const ratios = ["16:9", "9:16", "1:1"];
 
+// Target video length → how many real AI scenes get assembled, and seconds
+// per scene. Every scene is a real generated clip, so the scene count and
+// credit estimate are shown up front — nothing about the length is faked.
+const LENGTHS = [
+  { label: "20 sec", seconds: 21, scenes: 3, secs: 7 },
+  { label: "30 sec", seconds: 30, scenes: 5, secs: 6 },
+  { label: "1 min", seconds: 64, scenes: 8, secs: 8 },
+  { label: "5 min", seconds: 304, scenes: 38, secs: 8 },
+  { label: "10 min", seconds: 600, scenes: 75, secs: 8 },
+  { label: "20 min", seconds: 1200, scenes: 150, secs: 8 },
+  { label: "30 min", seconds: 1800, scenes: 225, secs: 8 },
+  { label: "1 hour", seconds: 3600, scenes: 450, secs: 8 },
+];
+const CREDITS_PER_SCENE_SEC = 16; // matches the video provider's real cost
+function fmtLen(sec: number) {
+  if (sec < 60) return `${sec}s`;
+  const m = Math.round(sec / 60);
+  return m < 60 ? `${m} min` : `${(m / 60).toFixed(m % 60 ? 1 : 0)} hr`;
+}
+
 export default function ProjectsPage() {
   const router = useRouter();
   const [items, setItems] = useState<Item[]>([]);
@@ -36,8 +56,10 @@ export default function ProjectsPage() {
   const [brief, setBrief] = useState("");
   const [tone, setTone] = useState("cinematic");
   const [aspect, setAspect] = useState("16:9");
-  const [count, setCount] = useState(5);
-  const [secs, setSecs] = useState(4);
+  const [lengthIdx, setLengthIdx] = useState(1); // default 30 sec
+  const len = LENGTHS[lengthIdx];
+  const count = len.scenes;
+  const secs = len.secs;
   const [music, setMusic] = useState(true);
   const [captions, setCaptions] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -159,17 +181,26 @@ export default function ProjectsPage() {
                 <Pill key={r} active={aspect === r} onClick={() => setAspect(r)}>{r}</Pill>
               ))}
             </Group>
-            <div className="grid grid-cols-2 gap-4">
-              <Group label="Scenes">
-                {[3, 4, 5, 6, 8].map((n) => (
-                  <Pill key={n} active={count === n} onClick={() => setCount(n)}>{n}</Pill>
-                ))}
-              </Group>
-              <Group label="Seconds / scene">
-                {[3, 4, 5, 6, 8].map((n) => (
-                  <Pill key={n} active={secs === n} onClick={() => setSecs(n)}>{n}s</Pill>
-                ))}
-              </Group>
+            <Group label="Target length">
+              {LENGTHS.map((l, i) => (
+                <Pill key={l.label} active={lengthIdx === i} onClick={() => setLengthIdx(i)}>{l.label}</Pill>
+              ))}
+            </Group>
+            <div className="mt-2 rounded-xl border border-line bg-base/50 p-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Assembles</span>
+                <span className="font-medium text-ink-soft">{count} scenes · {secs}s each · ≈ {fmtLen(len.seconds)}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between">
+                <span className="text-muted">Estimated cost</span>
+                <span className="font-semibold text-brand-light">≈ {(count * secs * CREDITS_PER_SCENE_SEC).toLocaleString()} credits</span>
+              </div>
+              {len.seconds >= 300 && (
+                <p className="mt-2 flex items-start gap-1.5 text-[11px] text-amber">
+                  <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
+                  Longer videos are built by generating &amp; stitching every scene as a real AI clip — this one takes more credits and render time. You review the storyboard before anything is charged.
+                </p>
+              )}
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">

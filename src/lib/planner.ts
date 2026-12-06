@@ -89,6 +89,21 @@ const ORDER: Record<number, string[]> = {
   8: ["opening", "introduce", "detail", "movement", "turn", "reveal", "closing", "closing"],
 };
 
+// Body beats cycled to build storyboards longer than 8 scenes. The structure
+// stays coherent: one opening, a reveal + closing at the end, and the middle
+// filled by rotating through these development beats.
+const BODY_BEATS = ["introduce", "detail", "movement", "turn"];
+
+// Build a beat order for any scene count. Small counts use the hand-authored
+// ORDER tables; larger counts (long multi-scene videos) cycle the body beats.
+function orderFor(count: number): string[] {
+  if (ORDER[count]) return ORDER[count];
+  if (count < 3) return ["opening", "reveal", "closing"].slice(0, count);
+  const body: string[] = [];
+  for (let i = 0; i < count - 3; i++) body.push(BODY_BEATS[i % BODY_BEATS.length]);
+  return ["opening", ...body, "reveal", "closing"];
+}
+
 const TONE_WORDS: Record<Tone, string> = {
   cinematic: "cinematic lighting, shallow depth of field, anamorphic, film grain",
   calm: "soft natural light, gentle, serene, muted colors",
@@ -121,9 +136,11 @@ export function planProject(
   opts: { tone?: Tone; sceneCount?: number; sceneSeconds?: number } = {}
 ): PlanResult {
   const tone = opts.tone || "cinematic";
-  const count = Math.min(8, Math.max(3, Math.round(opts.sceneCount || 5)));
+  // Up to 480 scenes supports target lengths from ~15s to a full hour when
+  // assembled at ~7.5s/scene. Each scene is still one real AI clip.
+  const count = Math.min(480, Math.max(3, Math.round(opts.sceneCount || 5)));
   const secs = Math.min(10, Math.max(3, Math.round(opts.sceneSeconds || 4)));
-  const order = ORDER[count];
+  const order = orderFor(count);
   const subject = subjectOf(brief);
 
   // If the brief already reads as several sentences, each one seeds a scene.

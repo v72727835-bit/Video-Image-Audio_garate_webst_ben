@@ -15,7 +15,7 @@ import { GenerationGraph } from "@/components/studio/GenerationGraph";
 import { cn } from "@/lib/cn";
 
 const ratios = ["16:9", "1:1", "9:16", "4:3"];
-const durations = [4, 6, 10, 15];
+const durations = [5, 8, 10];
 const imageCounts = [1, 2, 4];
 const qualities = ["standard", "high"] as const;
 

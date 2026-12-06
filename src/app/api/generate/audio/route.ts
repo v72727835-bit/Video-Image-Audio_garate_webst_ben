@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       singer = String(body.singer || "").trim().slice(0, 100);
       genre = String(body.genre || "").trim().slice(0, 100);
       tone = String(body.tone || "").trim().slice(0, 100);
-      seconds = Math.max(5, Math.min(120, Math.round(Number(body.seconds) || 30)));
+      seconds = Math.max(5, Math.min(300, Math.round(Number(body.seconds) || 30)));
       text = String(body.prompt || "").trim().slice(0, MAX_PROMPT);
     }
 

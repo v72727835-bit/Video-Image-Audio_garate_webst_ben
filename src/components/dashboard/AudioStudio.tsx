@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 
 type Mode = "voice" | "music";
 const MOODS = ["cinematic", "calm", "upbeat", "dramatic"];
-const LENGTHS = [15, 30, 60, 120];
+const LENGTHS = [15, 30, 60, 120, 180, 300];
 const AUDIO_QUALITIES = ["standard", "high"] as const;
 const MAX_PROMPT = 500;
 const IDEAS = [
@@ -219,13 +219,26 @@ export function AudioStudio() {
             )}
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Length</p>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {LENGTHS.map((l) => (
                   <Chip key={l} active={seconds === l} onClick={() => setSeconds(l)}>
-                    {l}s
+                    {l >= 60 ? `${l / 60}m` : `${l}s`}
                   </Chip>
                 ))}
+                <span className="ml-1 inline-flex items-center gap-1 rounded-lg border border-line bg-base/60 px-2 py-1">
+                  <input
+                    type="number"
+                    min={5}
+                    max={300}
+                    value={seconds}
+                    onChange={(e) => setSeconds(Math.max(5, Math.min(300, Number(e.target.value) || 5)))}
+                    className="w-14 bg-transparent text-center text-xs text-ink outline-none"
+                    aria-label="Custom length in seconds"
+                  />
+                  <span className="text-[11px] text-faint">sec</span>
+                </span>
               </div>
+              <p className="mt-1.5 text-[11px] text-faint">Any length from 5s to 5min — type a custom value.</p>
             </div>
           </div>
         )}

@@ -26,7 +26,7 @@ interface Result {
 
 type Mode = "image" | "photoshoot" | "video";
 const RATIOS = ["1:1", "16:9", "9:16", "4:5"];
-const DURATIONS = [4, 6, 8];
+const DURATIONS = [4, 6, 8, 10];
 
 export function ProductStudio() {
   const dispatch = useAppDispatch();

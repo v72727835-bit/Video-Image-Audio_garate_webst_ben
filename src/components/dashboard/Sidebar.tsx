@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles, ChevronsUpDown, Clapperboard } from "lucide-react";
+import { ChevronsUpDown, Clapperboard, Cpu } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { navGroups, type NavItem } from "./navItems";
 import { useAppSelector } from "@/store/hooks";
@@ -96,26 +96,28 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
 
-      {/* Upgrade card */}
+      {/* Master Brain status */}
       <div className="rounded-2xl border border-brand/25 bg-gradient-to-br from-brand/15 to-indigo/5 p-4">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-brand-light" />
-          <p className="text-sm font-semibold text-ink">
-            {user?.plan === "free" ? "You're on Free" : `${cap(user?.plan)} plan`}
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-indigo text-white">
+            <Cpu className="h-5 w-5" />
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-elevated bg-teal" />
+          </span>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              Master Brain
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal">
+                <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-teal" /> Active
+              </span>
+            </p>
+            <p className="text-[11px] text-muted">26 Logical Roles</p>
+          </div>
         </div>
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-base">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-brand-light to-indigo"
-            style={{ width: `${Math.min(100, ((user?.credits ?? 0) / 1500) * 100)}%` }}
-          />
+        <p className="mt-3 text-[10px] uppercase tracking-wider text-faint">Workflow · QA · Cost · Publish</p>
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-base">
+          <div className="h-full rounded-full bg-gradient-to-r from-brand-light to-indigo" style={{ width: `${Math.min(100, ((user?.credits ?? 0) / 1500) * 100)}%` }} />
         </div>
-        <p className="mt-2 text-[11px] text-muted">
-          {user ? user.credits.toLocaleString() : "—"} credits left
-        </p>
-        <Button href="/dashboard/billing" size="sm" className="mt-3 w-full">
-          Upgrade plan
-        </Button>
+        <p className="mt-2 text-[11px] text-muted">{user ? user.credits.toLocaleString() : "—"} credits · <Button href="/dashboard/billing" variant="ghost" size="sm" className="!h-auto !px-0 !text-[11px] text-brand-light">Top up</Button></p>
       </div>
     </div>
   );

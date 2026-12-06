@@ -1,327 +1,265 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Clapperboard,
-  ImageIcon,
-  AudioLines,
-  Zap,
-  ArrowRight,
-  ArrowUpRight,
-  TrendingUp,
-  Activity,
-  Cpu,
-  CheckCircle2,
-  AlertTriangle,
+  Plus, Zap, ArrowRight, Camera, ImageIcon, Clapperboard, Mic, Database,
+  Film, LayoutPanelTop, CheckCircle2, Clock, Loader2, Wallet,
 } from "lucide-react";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchGenerations } from "@/store/slices/studioSlice";
-import { GenerationCard } from "@/components/dashboard/GenerationCard";
-import { Gauge } from "@/components/charts/Gauge";
-import { Sparkline } from "@/components/charts/Sparkline";
-import { Bars } from "@/components/charts/Bars";
-import { Donut } from "@/components/charts/Donut";
-import { GenerationFlow } from "@/components/charts/GenerationFlow";
+import { useAppSelector } from "@/store/hooks";
+import { cn } from "@/lib/cn";
 
-const weekly = [
-  { label: "Mon", value: 32 },
-  { label: "Tue", value: 48 },
-  { label: "Wed", value: 41 },
-  { label: "Thu", value: 67 },
-  { label: "Fri", value: 58 },
-  { label: "Sat", value: 74 },
-  { label: "Sun", value: 52 },
-];
-const spend = [120, 180, 150, 240, 210, 300, 280, 360, 410];
-const activity = [40, 55, 48, 72, 66, 90, 84, 110, 102];
+interface Gen {
+  _id: string;
+  kind: "image" | "video" | "audio";
+  prompt: string;
+  outputs: string[];
+  thumbnail?: string;
+  model?: string;
+  createdAt: string;
+  mock?: boolean;
+}
+interface WalletData {
+  available: number;
+  monthSpent: number;
+  consumed: number;
+  planAllowance: number;
+  inrPerCredit: number;
+}
 
-const engines = [
-  { name: "Leonardo · Lightning XL", tag: "Images", health: "Operational", ok: 2, warn: 0, load: 72, color: "#22d3ee" },
-  { name: "Leonardo · Motion 2.0", tag: "Video", health: "Operational", ok: 2, warn: 0, load: 58, color: "#8b5cf6" },
-  { name: "Director AI · Planner", tag: "Routing", health: "High demand", ok: 1, warn: 1, load: 91, color: "#fbbf24" },
-  { name: "Voice Engine", tag: "Audio", health: "Connecting", ok: 0, warn: 1, load: 12, color: "#fb7185" },
+const QUICK = [
+  { href: "/dashboard/product", title: "Product Photoshoot", desc: "Studio, lifestyle & campaign images", Icon: Camera },
+  { href: "/dashboard/product", title: "Product → Image", desc: "Generate product images from references", Icon: ImageIcon },
+  { href: "/dashboard/product", title: "Product → Video", desc: "Turn products into video ads", Icon: Film },
+  { href: "/dashboard/audio", title: "Script & Voice", desc: "Create scripts, voice & lip-sync", Icon: Mic },
 ];
 
 export default function OverviewPage() {
-  const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
-  const { items, loading } = useAppSelector((s) => s.studio);
+  const [items, setItems] = useState<Gen[]>([]);
+  const [wallet, setWallet] = useState<WalletData | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    dispatch(fetchGenerations("all"));
-  }, [dispatch]);
+  const load = useCallback(async () => {
+    const [g, w] = await Promise.all([fetch("/api/generations?kind=all"), fetch("/api/wallet")]);
+    if (g.ok) setItems((await g.json()).items || []);
+    if (w.ok) setWallet((await w.json()).summary);
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const firstName = user?.name?.split(" ")[0] || "there";
+  const company = user?.name || "there";
   const videos = items.filter((i) => i.kind === "video").length;
   const images = items.filter((i) => i.kind === "image").length;
-  const donut = [
-    { label: "Video", value: Math.max(videos, 3), color: "#8b5cf6" },
-    { label: "Image", value: Math.max(images, 6), color: "#22d3ee" },
-    { label: "Audio", value: 1, color: "#fb7185" },
-  ];
+  const audio = items.filter((i) => i.kind === "audio").length;
+  const credits = user?.credits ?? 0;
+  const inr = wallet ? (credits * wallet.inrPerCredit).toFixed(2) : null;
+  const usedPct = wallet && wallet.planAllowance > 0 ? Math.min(100, (wallet.monthSpent / wallet.planAllowance) * 100) : 0;
 
   return (
     <div className="space-y-6">
-      {/* Greeting */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            Welcome back, {firstName} 👋
-          </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            Here&apos;s your creative studio at a glance.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-teal/10 px-3 py-1.5 text-xs text-teal">
-            <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-teal" /> Live system health
-          </span>
-        </div>
-      </div>
-
-      {/* Quick create */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { href: "/dashboard/product", title: "Product Photoshoot", desc: "Studio & campaign images", Icon: ImageIcon },
-          { href: "/dashboard/product", title: "Product → Video", desc: "Turn products into video ads", Icon: Clapperboard },
-          { href: "/dashboard/projects", title: "AI Video Studio", desc: "Brief → script → video", Icon: Zap },
-          { href: "/dashboard/audio", title: "Script & Voice", desc: "Voice, music & narration", Icon: AudioLines },
-        ].map((q) => (
-          <Link
-            key={q.title}
-            href={q.href}
-            className="card group flex items-center gap-3 p-4 transition-all hover:border-brand/40 hover:-translate-y-0.5"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand/25 to-indigo/10 text-brand-light ring-1 ring-brand/20">
-              <q.Icon className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-ink">{q.title}</span>
-              <span className="block truncate text-xs text-muted">{q.desc}</span>
-            </span>
-            <ArrowRight className="h-4 w-4 shrink-0 text-faint transition-colors group-hover:text-brand-light" />
-          </Link>
-        ))}
-      </div>
-
-      {/* Stat cards */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card flex items-center justify-between p-5">
+      {/* Top band: welcome + wallet */}
+      <div className="grid gap-5 lg:grid-cols-[1fr_440px]">
+        <div className="flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <Activity className="h-4 w-4 text-brand-light" /> Creative score
-            </div>
-            <p className="mt-2 font-display text-3xl font-bold text-ink">86</p>
-            <p className="mt-1 text-xs text-teal">▲ 4.2 vs last week</p>
+            <h1 className="font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
+              Welcome back, {company} <span className="align-middle">👋</span>
+            </h1>
+            <p className="mt-2 max-w-md text-sm text-muted">
+              Create product videos, ads and marketing content with your AI production team.
+            </p>
           </div>
-          <Gauge value={86} size={130} />
+          <Link
+            href="/dashboard/projects"
+            className="btn-sheen mt-5 inline-flex h-12 w-fit items-center gap-2.5 rounded-xl bg-gradient-to-r from-brand-light via-brand to-indigo px-6 text-sm font-semibold text-white shadow-[0_12px_34px_-12px_rgba(139,92,246,0.9)]"
+          >
+            <Plus className="h-5 w-5" /> Create New Project
+          </Link>
         </div>
 
-        <StatSpark
-          icon={<Zap className="h-4 w-4 text-accent" />}
-          label="Credits used"
-          value={(user ? 1500 - user.credits : 320).toLocaleString()}
-          delta="▲ 12.4%"
-          data={spend}
-          color="#a78bfa"
-        />
-        <StatSpark
-          icon={<TrendingUp className="h-4 w-4 text-cyan" />}
-          label="Render success rate"
-          value="97.3%"
-          delta="▲ 1.8%"
-          data={activity}
-          color="#22d3ee"
-        />
-      </div>
-
-      {/* Flow + bars */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="card p-5 lg:col-span-3">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-semibold text-ink">Generation flow</h2>
-              <p className="text-xs text-muted">How your prompts move through the engine</p>
-            </div>
-            <span className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted">
-              This month
-            </span>
-          </div>
-          <GenerationFlow />
-        </div>
-
-        <div className="card p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-semibold text-ink">Weekly output</h2>
-              <p className="text-xs text-muted">Renders per day</p>
-            </div>
-            <span className="font-display text-xl font-bold text-ink">372</span>
-          </div>
-          <Bars data={weekly} height={190} />
-        </div>
-      </div>
-
-      {/* Donut + engines */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="card p-5 lg:col-span-2">
-          <h2 className="mb-4 font-display text-base font-semibold text-ink">Output mix</h2>
-          <Donut data={donut} />
-        </div>
-
-        <div className="card p-5 lg:col-span-3">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-ink">Engine status</h2>
-            <Link href="/dashboard/billing" className="text-xs text-brand-light hover:text-brand">
-              Manage
+        {/* Wallet card */}
+        <div className="card flex flex-col gap-4 bg-gradient-to-br from-brand/12 to-indigo/5 p-5 sm:flex-row sm:gap-6">
+          <div className="flex-1">
+            <p className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
+              <Wallet className="h-4 w-4 text-brand-light" /> Credit Wallet
+            </p>
+            <p className="mt-2 font-display text-3xl font-bold text-ink">
+              {credits.toLocaleString()} <span className="text-sm font-normal text-muted">credits</span>
+            </p>
+            <p className="mt-1 text-[11px] text-faint">{inr ? `≈ ₹${Number(inr).toLocaleString()} value` : " "} · Plan: {cap(user?.plan)}</p>
+            <Link href="/dashboard/billing" className="mt-3 inline-flex h-8 items-center rounded-lg bg-brand/20 px-3 text-xs font-semibold text-brand-light hover:bg-brand/30">
+              Top Up
             </Link>
           </div>
-          <div className="space-y-2.5">
-            {engines.map((e) => (
-              <div
-                key={e.name}
-                className="flex items-center gap-3 rounded-xl border border-line bg-base/40 px-3.5 py-3"
-              >
-                <span
-                  className="flex h-9 w-9 items-center justify-center rounded-lg"
-                  style={{ background: `${e.color}22`, color: e.color }}
-                >
-                  <Cpu className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-ink">{e.name}</p>
-                  <p className="text-xs text-faint">{e.tag}</p>
-                </div>
-                <div className="hidden w-28 sm:block">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${e.load}%`, background: e.color }}
-                    />
-                  </div>
-                  <p className="mt-1 text-right text-[10px] text-faint">{e.load}% load</p>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] ${
-                    e.warn ? "bg-amber/10 text-amber" : "bg-teal/10 text-teal"
-                  }`}
-                >
-                  {e.warn ? (
-                    <AlertTriangle className="h-3 w-3" />
-                  ) : (
-                    <CheckCircle2 className="h-3 w-3" />
-                  )}
-                  {e.health}
-                </span>
+          <div className="border-t border-line pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+            <p className="text-xs font-semibold text-ink-soft">This Month Usage</p>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-base sm:w-40">
+              <div className="h-full rounded-full bg-gradient-to-r from-brand-light to-indigo" style={{ width: `${usedPct}%` }} />
+            </div>
+            <p className="mt-2 text-[11px] text-muted">
+              {wallet ? `${wallet.monthSpent.toLocaleString()} / ${wallet.planAllowance.toLocaleString()} credits (${Math.round(usedPct)}%)` : "—"}
+            </p>
+            <Link href="/dashboard/billing" className="mt-2 inline-block text-[11px] font-medium text-brand-light hover:text-brand">
+              View Finance &amp; Credits →
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Main grid */}
+      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+        {/* Left column */}
+        <div className="space-y-5">
+          {/* Stat tiles */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat Icon={LayoutPanelTop} label="Projects" value={videos + images + audio} />
+            <Stat Icon={Film} label="Videos Generated" value={videos} />
+            <Stat Icon={ImageIcon} label="Images Generated" value={images} />
+            <Stat Icon={Zap} label="Credits Used" value={wallet?.consumed ?? 0} />
+          </div>
+
+          {/* Recent creations */}
+          <div className="card p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-ink">Recent Creations</h2>
+              <Link href="/dashboard/gallery" className="text-xs font-medium text-brand-light hover:text-brand">View All →</Link>
+            </div>
+            {loading ? (
+              <div className="flex h-32 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-brand-light" /></div>
+            ) : items.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-muted">
+                <Clapperboard className="h-7 w-7 text-faint" />
+                Nothing yet — start from a studio or create a project.
               </div>
-            ))}
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {items.slice(0, 4).map((g) => (
+                  <Link key={g._id} href="/dashboard/gallery" className="group block">
+                    <div className="relative aspect-video overflow-hidden rounded-xl bg-surface">
+                      {g.kind === "audio" ? (
+                        <div className="flex h-full items-center justify-center"><Mic className="h-6 w-6 text-accent" /></div>
+                      ) : g.kind === "video" ? (
+                        // eslint-disable-next-line jsx-a11y/media-has-caption
+                        <video src={`${g.outputs[0]}#t=0.1`} className="h-full w-full object-cover" />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={g.outputs[0]} alt={g.prompt} className="h-full w-full object-cover" />
+                      )}
+                      <span className="absolute left-2 top-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[9px] font-semibold capitalize text-white backdrop-blur">{g.kind}</span>
+                    </div>
+                    <p className="mt-1.5 line-clamp-1 text-xs text-ink-soft group-hover:text-ink">{g.prompt}</p>
+                    <p className="text-[10px] text-faint">{g.model || ""} · {rel(g.createdAt)}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent activity (real generations as rows) */}
+          <div className="card p-0">
+            <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+              <h2 className="font-display text-base font-semibold text-ink">Recent Activity</h2>
+              <Link href="/dashboard/gallery" className="text-xs font-medium text-brand-light hover:text-brand">History →</Link>
+            </div>
+            {items.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-muted">No activity yet.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[10px] uppercase tracking-wider text-faint">
+                    <th className="px-5 py-2 font-semibold">Creation</th>
+                    <th className="px-3 py-2 font-semibold">Type</th>
+                    <th className="px-3 py-2 font-semibold">Status</th>
+                    <th className="px-5 py-2 text-right font-semibold">When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.slice(0, 5).map((g) => (
+                    <tr key={g._id} className="border-t border-line-soft">
+                      <td className="max-w-[220px] truncate px-5 py-2.5 text-ink-soft">{g.prompt}</td>
+                      <td className="px-3 py-2.5 capitalize text-muted">{g.kind}</td>
+                      <td className="px-3 py-2.5">
+                        <span className="inline-flex items-center gap-1 text-xs text-teal"><CheckCircle2 className="h-3.5 w-3.5" /> {g.mock ? "Demo" : "Completed"}</span>
+                      </td>
+                      <td className="px-5 py-2.5 text-right text-xs text-faint">{rel(g.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Quick actions */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ActionTile href="/dashboard/video" icon={<Clapperboard className="h-5 w-5" />} title="Text to Video" desc={`${videos} created`} />
-        <ActionTile href="/dashboard/image" icon={<ImageIcon className="h-5 w-5" />} title="Text to Image" desc={`${images} created`} />
-        <ActionTile href="/dashboard/audio" icon={<AudioLines className="h-5 w-5" />} title="Voice & Music" desc="Coming soon" soon />
-      </div>
+        {/* Right column */}
+        <div className="space-y-5">
+          <div className="card p-5">
+            <div className="mb-1 flex items-center gap-2">
+              <Zap className="h-4 w-4 text-brand-light" />
+              <h2 className="font-display text-base font-semibold text-ink">Quick Create</h2>
+            </div>
+            <p className="mb-4 text-xs text-muted">Start a common workflow with a guided setup.</p>
+            <div className="space-y-2">
+              {QUICK.map((q) => (
+                <Link key={q.title} href={q.href} className="group flex items-center gap-3 rounded-xl border border-line bg-surface/50 p-3 transition-all hover:border-brand/40">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand/25 to-indigo/10 text-brand-light ring-1 ring-brand/20">
+                    <q.Icon className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-ink">{q.title}</span>
+                    <span className="block truncate text-[11px] text-muted">{q.desc}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-faint transition-colors group-hover:text-brand-light" />
+                </Link>
+              ))}
+            </div>
+          </div>
 
-      {/* Recent */}
-      <div>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-faint">
-            Recent creations
-          </h2>
-          <Link href="/dashboard/gallery" className="inline-flex items-center gap-1 text-sm text-brand-light hover:text-brand">
-            View all <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="card p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Database className="h-4 w-4 text-brand-light" />
+              <h2 className="font-display text-base font-semibold text-ink">Your Studios</h2>
+            </div>
+            <div className="space-y-1.5 text-sm">
+              {[
+                ["AI Video Studio", "/dashboard/projects"],
+                ["Image & Product", "/dashboard/product"],
+                ["AI Actor Studio", "/dashboard/actor"],
+                ["AI Clone Studio", "/dashboard/clone"],
+                ["Brand Studio", "/dashboard/brand"],
+                ["Ad Campaign", "/dashboard/ads"],
+              ].map(([label, href]) => (
+                <Link key={href} href={href} className="flex items-center justify-between rounded-lg px-2 py-1.5 text-ink-soft hover:bg-white/[0.04]">
+                  {label} <ArrowRight className="h-3.5 w-3.5 text-faint" />
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
-        {loading ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="skeleton aspect-[4/3] rounded-2xl" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="card px-6 py-10 text-center text-sm text-muted">
-            No creations yet — start with Text to Video or Text to Image.
-          </div>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {items.slice(0, 6).map((g) => (
-              <GenerationCard key={g._id} gen={g} />
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-function StatSpark({
-  icon,
-  label,
-  value,
-  delta,
-  data,
-  color,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  delta: string;
-  data: number[];
-  color: string;
-}) {
+function Stat({ Icon, label, value }: { Icon: typeof Zap; label: string; value: number }) {
   return (
-    <div className="card flex flex-col p-5">
-      <div className="flex items-center gap-2 text-xs text-muted">
-        {icon} {label}
+    <div className="card p-4">
+      <div className="flex items-center gap-2 text-[11px] text-muted">
+        <Icon className="h-4 w-4 text-brand-light" /> {label}
       </div>
-      <div className="mt-2 flex items-end justify-between">
-        <p className="font-display text-3xl font-bold text-ink">{value}</p>
-        <p className="text-xs text-teal">{delta}</p>
-      </div>
-      <div className="mt-3">
-        <Sparkline data={data} color={color} height={56} />
-      </div>
+      <p className="mt-2 font-display text-2xl font-bold text-ink">{value.toLocaleString()}</p>
     </div>
   );
 }
 
-function ActionTile({
-  href,
-  icon,
-  title,
-  desc,
-  soon,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-  soon?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className="card group flex items-center justify-between p-5 transition-all hover:-translate-y-0.5 hover:border-brand/40"
-    >
-      <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand/15 text-brand-light">
-          {icon}
-        </span>
-        <div>
-          <p className="font-medium text-ink">{title}</p>
-          <p className="text-xs text-muted">{desc}</p>
-        </div>
-      </div>
-      {soon ? (
-        <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent">Soon</span>
-      ) : (
-        <ArrowUpRight className="h-4 w-4 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-light" />
-      )}
-    </Link>
-  );
+function cap(s?: string) {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Free";
+}
+function rel(iso: string) {
+  const d = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(d / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
 }

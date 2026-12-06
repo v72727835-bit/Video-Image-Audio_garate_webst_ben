@@ -5,12 +5,13 @@ import Link from "next/link";
 import {
   Plus, Zap, ArrowRight, ArrowUpRight, Camera, ImageIcon, Film, Mic, Wallet, Calculator,
   Play, Clock, Loader2, CheckCircle2, AlertTriangle, LayoutPanelTop, Receipt,
+  MoreHorizontal, ChevronDown,
 } from "lucide-react";
 import { useAppSelector } from "@/store/hooks";
 import { cn } from "@/lib/cn";
 
 interface Gen { _id: string; kind: "image" | "video" | "audio"; prompt: string; outputs: string[]; thumbnail?: string; createdAt: string; mock?: boolean; duration?: number }
-interface Project { id?: string; _id?: string; title: string; status: string; step?: string; aspectRatio?: string; final?: { file?: string; duration?: number }; updatedAt?: string; createdAt?: string }
+interface Project { id?: string; _id?: string; title: string; status: string; step?: string; aspectRatio?: string; scenes?: number; done?: number; seconds?: number; final?: { file?: string; duration?: number }; updatedAt?: string; createdAt?: string }
 interface WalletData { available: number; monthSpent: number; consumed: number; planAllowance: number; inrPerCredit: number }
 
 const QUICK = [
@@ -96,17 +97,17 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* Stat tiles */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat Icon={LayoutPanelTop} label="Projects" value={projects.length} sub="total projects" />
-        <Stat Icon={Film} label="Videos Generated" value={videos} sub="all time" />
-        <Stat Icon={ImageIcon} label="Images Generated" value={images} sub="all time" />
-        <Stat Icon={Zap} label="Credits Used" value={wallet?.consumed ?? 0} sub={wallet ? `${Math.round(usedPct)}% of plan` : ""} />
-      </div>
-
       {/* Main grid */}
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
+          {/* Stat tiles */}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Stat Icon={LayoutPanelTop} label="Projects" value={projects.length} sub="total projects" />
+            <Stat Icon={Film} label="Videos Generated" value={videos} sub="all time" />
+            <Stat Icon={ImageIcon} label="Images Generated" value={images} sub="all time" />
+            <Stat Icon={Zap} label="Credits Used" value={wallet?.consumed ?? 0} sub={wallet ? `${Math.round(usedPct)}% of plan` : ""} />
+          </div>
+
           {/* Recent projects */}
           <section>
             <div className="mb-3 flex items-center justify-between">
@@ -167,34 +168,55 @@ export default function OverviewPage() {
           <section className="card p-0">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <h2 className="font-display text-base font-semibold text-ink">Active Jobs <span className="text-muted">({activeJobs.length})</span></h2>
-              <Link href="/dashboard/projects" className="text-xs font-medium text-brand-light hover:text-brand">View Job History →</Link>
+              <div className="flex items-center gap-3">
+                <span className="hidden items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-muted sm:inline-flex">All Jobs <ChevronDown className="h-3.5 w-3.5" /></span>
+                <Link href="/dashboard/projects" className="text-xs font-medium text-brand-light hover:text-brand">View Job History →</Link>
+              </div>
             </div>
             {activeJobs.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-muted">No active jobs. New renders will show here with live progress.</p>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-wider text-faint">
-                    <th className="px-5 py-2.5 font-semibold">Job</th>
-                    <th className="px-3 py-2.5 font-semibold">Module</th>
-                    <th className="px-3 py-2.5 font-semibold">Status</th>
-                    <th className="px-5 py-2.5 text-right font-semibold">Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeJobs.map((p) => {
-                    const chip = statusChip[p.status] || statusChip.draft;
-                    return (
-                      <tr key={pid(p)} className="border-t border-line-soft">
-                        <td className="max-w-[200px] truncate px-5 py-3 text-ink-soft">{p.title}</td>
-                        <td className="px-3 py-3 text-muted">{p.step || "Video Generation"}</td>
-                        <td className="px-3 py-3"><span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold", chip.cls)}><chip.Icon className={cn("h-3 w-3", (p.status === "rendering" || p.status === "assembling") && "animate-spin")} /> {chip.label}</span></td>
-                        <td className="px-5 py-3 text-right text-xs text-faint">{rel(p.updatedAt || p.createdAt)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-sm">
+                  <thead>
+                    <tr className="text-left text-[10px] uppercase tracking-wider text-faint">
+                      <th className="px-5 py-2.5 font-semibold">Job</th>
+                      <th className="px-3 py-2.5 font-semibold">Workflow / Module</th>
+                      <th className="px-3 py-2.5 font-semibold">Progress</th>
+                      <th className="px-3 py-2.5 font-semibold">Status</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">Est. Cost</th>
+                      <th className="px-5 py-2.5 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeJobs.map((p) => {
+                      const chip = statusChip[p.status] || statusChip.draft;
+                      const spinning = p.status === "rendering" || p.status === "assembling";
+                      const pct = p.scenes ? Math.round(((p.done || 0) / p.scenes) * 100) : p.status === "ready" ? 100 : 0;
+                      const cost = (p.seconds || 0) * 16;
+                      return (
+                        <tr key={pid(p)} className="border-t border-line-soft">
+                          <td className="px-5 py-3">
+                            <Link href={`/dashboard/projects/${pid(p)}`} className="block max-w-[180px] truncate font-medium text-ink-soft hover:text-ink">{p.title}</Link>
+                          </td>
+                          <td className="px-3 py-3"><span className="inline-flex items-center gap-1.5 text-muted"><Film className="h-3.5 w-3.5 text-faint" /> {p.step || "Video Generation"}</span></td>
+                          <td className="px-3 py-3">
+                            {spinning || pct > 0 ? (
+                              <span className="flex items-center gap-2">
+                                <span className="h-1.5 w-20 overflow-hidden rounded-full bg-base"><span className="block h-full rounded-full bg-gradient-to-r from-brand-light to-indigo" style={{ width: `${pct}%` }} /></span>
+                                <span className="text-[11px] text-faint">{pct}%</span>
+                              </span>
+                            ) : <span className="text-faint">—</span>}
+                          </td>
+                          <td className="px-3 py-3"><span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold", chip.cls)}><chip.Icon className={cn("h-3 w-3", spinning && "animate-spin")} /> {chip.label}</span></td>
+                          <td className="px-3 py-3 text-right text-xs text-ink-soft">{cost ? `${cost.toLocaleString()} cr` : "—"}</td>
+                          <td className="px-5 py-3 text-right"><Link href={`/dashboard/projects/${pid(p)}`} className="inline-flex text-faint hover:text-ink"><MoreHorizontal className="h-4 w-4" /></Link></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>
@@ -217,8 +239,14 @@ export default function OverviewPage() {
 
           {/* Cost estimate preview */}
           <div className="card p-5">
-            <div className="mb-3 flex items-center gap-2"><Calculator className="h-4 w-4 text-brand-light" /><h2 className="font-display text-base font-semibold text-ink">Cost Estimate</h2></div>
-            <p className="mb-3 text-[11px] text-muted">A 30-second product video, before you spend a credit.</p>
+            <div className="mb-3 flex items-center gap-2"><Calculator className="h-4 w-4 text-brand-light" /><h2 className="font-display text-base font-semibold text-ink">Cost Estimate <span className="text-muted">(Preview)</span></h2></div>
+            <div className="mb-3 flex items-center gap-3 rounded-xl border border-line bg-surface/40 p-2.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand/25 to-indigo/10 text-brand-light ring-1 ring-brand/20"><Film className="h-5 w-5" /></span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-ink">Sample — Product Video</span>
+                <span className="block truncate text-[11px] text-muted">Product-to-Video · 30s · 16:9 · 1080p</span>
+              </span>
+            </div>
             <div className="space-y-2 rounded-xl border border-line bg-surface/40 p-3 text-xs">
               <Row label="Video generation (30s)" value="480 credits" />
               <Row label="Voice (narration)" value="120 credits" />

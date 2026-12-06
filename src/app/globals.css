@@ -126,6 +126,25 @@ body {
       0 18px 50px -12px color-mix(in oklab, var(--color-brand) 55%, transparent);
   }
 
+  .sel {
+    width: 100%;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line);
+    background: color-mix(in oklab, var(--color-surface) 70%, transparent);
+    padding: 0.4rem 0.55rem;
+    font-size: 0.75rem;
+    color: var(--color-ink-soft);
+    outline: none;
+    cursor: pointer;
+  }
+  .sel:focus {
+    border-color: color-mix(in oklab, var(--color-brand) 50%, transparent);
+  }
+  .sel option {
+    background: var(--color-elevated);
+    color: var(--color-ink);
+  }
+
   .btn-sheen {
     position: relative;
     overflow: hidden;

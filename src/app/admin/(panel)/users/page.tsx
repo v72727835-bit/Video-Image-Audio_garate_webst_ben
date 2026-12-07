@@ -341,18 +341,33 @@ function EditModal({
   const [role, setRole] = useState(user.role);
   const [status, setStatus] = useState(user.status);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   async function save() {
     setSaving(true);
-    const res = await fetch(`/api/admin/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credits, plan, role, status }),
-    });
-    setSaving(false);
-    if (res.ok) {
-      const data = await res.json();
-      onSaved(data.user);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credits, plan, role, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.user) {
+        onSaved(data.user);
+      } else {
+        setError(
+          res.status === 403
+            ? "Your admin role can't edit users. Sign in as a super admin."
+            : res.status === 401
+              ? "Your admin session expired. Sign in again."
+              : data.error || `Save failed (HTTP ${res.status}).`,
+        );
+      }
+    } catch {
+      setError("Network error — the change was not saved.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -381,6 +396,7 @@ function EditModal({
           <Select value={status} onChange={setStatus} options={["active", "suspended"]} />
         </Field>
       </div>
+      {error && <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
       <div className="mt-6 flex justify-end gap-2">
         <button onClick={onClose} className="rounded-full border border-line px-4 py-2 text-sm text-ink-soft hover:bg-white/5">Cancel</button>
         <button

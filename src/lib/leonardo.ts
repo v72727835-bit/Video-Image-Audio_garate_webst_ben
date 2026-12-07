@@ -272,7 +272,9 @@ export function normalizeImageQuality(q: unknown): ImageQuality {
  *  output size relative to the base size for the aspect ratio (1024 on the long side). */
 const IMAGE_TIERS: Record<ImageQuality, { model: string; mode?: string; scale: number }> = {
   draft: { model: "phoenix-v1.0", mode: "FAST", scale: 0.75 },
-  standard: { model: "phoenix-v1.0", mode: "QUALITY", scale: 1 },
+  // Phoenix rejects QUALITY mode on the v2 API (verified live), so the
+  // standard tier uses Lucid Origin, Leonardo's flagship model, at 1024px.
+  standard: { model: "lucid-origin", mode: "FAST", scale: 1 },
   hd: { model: "lucid-origin", mode: "FAST", scale: 1.5 },
   ultra: { model: "lucid-origin", mode: "ULTRA", scale: 2 },
 };

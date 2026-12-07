@@ -21,9 +21,9 @@ const MAX_SEC = 15;
 const imageCounts = [1, 2, 4];
 const imageQualities = [
   { id: "draft", label: "Draft", hint: "fast preview · ~768px" },
-  { id: "standard", label: "Standard", hint: "balanced · ~1024px" },
+  { id: "standard", label: "Standard", hint: "balanced · ~1024px (Lucid Origin)" },
   { id: "hd", label: "HD", hint: "detailed · ~1536px" },
-  { id: "ultra", label: "Ultra HD", hint: "max detail · ~2048px" },
+  { id: "ultra", label: "Ultra HD", hint: "max detail · up to 4K (4096px)" },
 ];
 const videoQualities = [
   { id: "480p", label: "480p", hint: "fast & cheapest" },

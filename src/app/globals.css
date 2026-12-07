@@ -47,6 +47,25 @@
   border-color: var(--color-line);
 }
 
+/* Tailwind v4 dropped the preflight rule that made buttons show a pointer, so
+   clickable elements felt "dead". Restore a hand cursor on everything meant to
+   be clicked, and a not-allowed cursor on disabled controls. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+label[for],
+select:not(:disabled),
+summary,
+[onclick] {
+  cursor: pointer;
+}
+button:disabled,
+[role="button"][aria-disabled="true"],
+select:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 html {
   scroll-behavior: smooth;
   color-scheme: dark;

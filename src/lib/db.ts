@@ -18,7 +18,15 @@ export async function connectDB() {
       "MONGODB_URI is not set. Add it to .env.local (MongoDB Atlas or local mongod)."
     );
   }
-  if (cached.conn) return cached.conn;
+  // Only reuse a LIVE connection. readyState 1 = connected; anything else
+  // (0 disconnected, 2 connecting, 3 disconnecting) means the cached handle is
+  // stale — returning it makes every query hang/fail forever (this is what wedged
+  // login on the long-running container). Drop it and reconnect instead.
+  if (cached.conn && mongoose.connection.readyState === 1) return cached.conn;
+  if (cached.conn && mongoose.connection.readyState !== 1) {
+    cached.conn = null;
+    cached.promise = null;
+  }
   if (!cached.promise) {
     // Fail fast instead of hanging ~30s on the mongoose default when Mongo is
     // briefly unreachable, and clear the cached promise on failure so a later

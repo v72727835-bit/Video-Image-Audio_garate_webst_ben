@@ -69,10 +69,22 @@ stop_legacy() {
 }
 
 main() {
+  cd "$APP_DIR" 2>/dev/null || { echo "no app dir $APP_DIR"; exit 1; }
   exec 9>"$LOCK"
-  flock -n 9 || exit 0                       # another deploy is running
+  if [ -n "${FORCE:-}" ]; then
+    # A forced run (from the GitHub Actions deploy) must be visible and must not
+    # silently die on the lock the 2-min cron holds. Always print the current
+    # server state + recent deploy log first, then WAIT for the lock.
+    echo "===== FORCE run: pre-lock server diagnostics ====="
+    diagnose
+    echo "----- recent deploy log (last 50 lines) -----"
+    tail -n 50 "$LOG" 2>/dev/null || echo "(no deploy log at $LOG)"
+    echo "----- waiting up to 300s for the deploy lock -----"
+    flock -w 300 9 || { echo "another deploy has held the lock >300s — aborting this run"; exit 1; }
+  else
+    flock -n 9 || exit 0                      # cron run: another deploy is in progress
+  fi
   mkdir -p "$STATE"
-  cd "$APP_DIR" || { log "no app dir $APP_DIR"; exit 1; }
 
   git fetch -q origin "$BRANCH" 2>>"$LOG" || { log "git fetch failed"; reclaim_disk; exit 1; }
   NEW=$(git rev-parse "origin/$BRANCH")

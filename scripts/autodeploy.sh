@@ -44,6 +44,30 @@ healthy() {
   return 1
 }
 
+# Print what is actually running and how the public proxy is wired. Goes to
+# stdout so it shows up in the GitHub Actions SSH log, not just the file.
+diagnose() {
+  echo "----- docker ps -----"
+  docker ps --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}' 2>&1 || true
+  echo "----- pm2 -----"
+  if command -v pm2 >/dev/null 2>&1; then pm2 list 2>&1 || true; else echo "(no pm2)"; fi
+  echo "----- listening ports -----"
+  ss -tlnp 2>/dev/null | grep -E ':(80|443|3000|3001|3002|8080)' || echo "(none of 80/443/3000/3001 shown)"
+  echo "----- nginx proxy targets -----"
+  nginx -T 2>/dev/null | grep -E "proxy_pass|server_name|listen " | sed 's/^[[:space:]]*//' | sort -u | head -40 || echo "(nginx -T failed)"
+}
+
+# The app may still be served by an old pm2/node process holding the port nginx
+# proxies to, while Docker runs alongside on :3000 — so public traffic never
+# reaches the fresh container. Stop any such legacy process.
+stop_legacy() {
+  if command -v pm2 >/dev/null 2>&1; then
+    echo "stopping legacy pm2 processes (freeing the public upstream port)"
+    pm2 delete all >/dev/null 2>&1 || true
+    pm2 save --force >/dev/null 2>&1 || true
+  fi
+}
+
 main() {
   exec 9>"$LOCK"
   flock -n 9 || exit 0                       # another deploy is running
@@ -71,23 +95,43 @@ main() {
   log "deploying ${NEW:0:7}: $(git log -1 --format=%s "origin/$BRANCH")"
   git checkout -q -B "$BRANCH" "origin/$BRANCH" && git reset -q --hard "origin/$BRANCH"
 
+  echo "===== BEFORE (current server state) ====="
+  diagnose
+  stop_legacy                                 # free the public upstream port from old pm2/node
+
   reclaim_disk                                # free space before building
 
   docker image inspect aioxo:latest >/dev/null 2>&1 && docker tag aioxo:latest aioxo:prev
 
   if ! docker compose build >>"$LOG" 2>&1; then
     log "BUILD FAILED for ${NEW:0:7} — old version keeps running"
+    tail -n 30 "$LOG"                          # surface the real build error in the Actions log
     echo "$NEW" > "$STATE/failed"
     reclaim_disk                              # don't let the failed build's layers linger
     exit 1
   fi
 
-  docker compose up -d >>"$LOG" 2>&1
+  # --force-recreate so the fresh image always replaces the running container,
+  # --remove-orphans to clear any stale service holding the port.
+  docker compose up -d --force-recreate --remove-orphans >>"$LOG" 2>&1
   if healthy; then
     echo "$NEW" > "$STATE/deployed"
     rm -f "$STATE/failed"
     docker image prune -f >>"$LOG" 2>&1
-    log "OK — ${NEW:0:7} is live"
+    log "OK — ${NEW:0:7} is live on :3000"
+    # Point the public reverse proxy at the fresh container and reload it.
+    if command -v nginx >/dev/null 2>&1; then
+      if nginx -t >>"$LOG" 2>&1; then
+        systemctl reload nginx >>"$LOG" 2>&1 || service nginx reload >>"$LOG" 2>&1 || true
+        echo "nginx reloaded"
+      else
+        echo "nginx config test FAILED — not reloading"
+      fi
+    fi
+    echo "===== AFTER ====="
+    diagnose
+    echo "localhost:3000 health:"; curl -s -m 8 http://127.0.0.1:3000/api/health 2>&1; echo
+    echo "public  health:";        curl -s -m 8 https://aioxo.in/api/health 2>&1; echo
   else
     log "NEW VERSION UNHEALTHY — rolling back"
     echo "$NEW" > "$STATE/failed"

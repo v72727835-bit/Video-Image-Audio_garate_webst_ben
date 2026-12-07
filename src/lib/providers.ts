@@ -144,6 +144,13 @@ export function creditsFor(model: ModelLean, units: number) {
   return Math.ceil(model.creditsPerUnit * units);
 }
 
+/** Credits to actually bill once a job finishes. Demo/mock output (no provider
+ *  key, or the mock fallback model) is free — the reservation is fully released. */
+export function billableCredits(model: ModelLean, units: number, mock?: boolean) {
+  if (mock || model.provider === "mock") return 0;
+  return creditsFor(model, units);
+}
+
 /* ---------------- failure handling ---------------- */
 
 export class TimeoutError extends Error {

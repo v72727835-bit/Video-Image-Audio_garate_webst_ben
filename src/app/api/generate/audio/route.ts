@@ -7,7 +7,7 @@ import { Generation } from "@/models/Generation";
 import { GenerationJob } from "@/models/GenerationJob";
 import { getSession } from "@/lib/auth";
 import { getKey } from "@/lib/keys";
-import { routeModels, estimateCredits, creditsFor, runRouted, attemptsOf } from "@/lib/providers";
+import { routeModels, estimateCredits, runRouted, attemptsOf, billableCredits } from "@/lib/providers";
 import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs, JobError } from "@/lib/jobs";
 import { errorResponse } from "@/lib/http";
 import { toGeneration } from "@/lib/serialize";
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     });
 
     const fin = await finishJob(jobId, {
-      actualCredits: creditsFor(routed.model, seconds),
+      actualCredits: billableCredits(routed.model, seconds),
       attempts: routed.attempts,
       latencyMs: routed.latencyMs,
       modelKey: routed.model.key,

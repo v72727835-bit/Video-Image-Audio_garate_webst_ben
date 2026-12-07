@@ -9,7 +9,7 @@ import { getSession } from "@/lib/auth";
 import { getKey } from "@/lib/keys";
 import { generateImage, generateVideo, removeBackground } from "@/lib/leonardo";
 import { getOwnedAsset, leonardoRefId } from "@/lib/assets";
-import { routeModels, estimateCredits, creditsFor, runRouted, attemptsOf } from "@/lib/providers";
+import { routeModels, estimateCredits, runRouted, attemptsOf, billableCredits } from "@/lib/providers";
 import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs, JobError } from "@/lib/jobs";
 import { errorResponse } from "@/lib/http";
 import { toGeneration } from "@/lib/serialize";
@@ -159,7 +159,7 @@ export async function POST(req: Request) {
     }
 
     const fin = await finishJob(jobId, {
-      actualCredits: creditsFor(routed.model, units),
+      actualCredits: billableCredits(routed.model, units, routed.result.mock),
       providerJobId: routed.result.providerJobId,
       attempts: routed.attempts,
       latencyMs: routed.latencyMs,

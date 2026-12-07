@@ -13,7 +13,7 @@ import { synthesizeSpeech, narrationSeconds } from "@/lib/voice";
 import { resolveOwnedVoiceId } from "@/lib/voiceClone";
 import { composeTalkingVideo } from "@/lib/avatar";
 import { gradientDataUri } from "@/lib/leonardo";
-import { routeModels, estimateCredits, creditsFor, runRouted, attemptsOf } from "@/lib/providers";
+import { routeModels, estimateCredits, runRouted, attemptsOf, billableCredits } from "@/lib/providers";
 import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs } from "@/lib/jobs";
 import { errorResponse } from "@/lib/http";
 import { toGeneration } from "@/lib/serialize";
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
     }
 
     const fin = await finishJob(jobId, {
-      actualCredits: creditsFor(routed.model, seconds),
+      actualCredits: billableCredits(routed.model, seconds, routed.result.mock),
       providerJobId: routed.result.providerJobId,
       attempts: routed.attempts,
       latencyMs: routed.latencyMs,

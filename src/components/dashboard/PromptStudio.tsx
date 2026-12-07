@@ -14,10 +14,22 @@ import { GenerationCard } from "./GenerationCard";
 import { GenerationGraph } from "@/components/studio/GenerationGraph";
 import { cn } from "@/lib/cn";
 
-const ratios = ["16:9", "1:1", "9:16", "4:3"];
-const durations = [5, 8, 10];
+const ratiosFor = { image: ["16:9", "1:1", "9:16", "4:3", "3:4"], video: ["16:9", "1:1", "9:16", "4:3"] };
+const durations = [4, 5, 8, 10, 12, 15];
+const MIN_SEC = 4;
+const MAX_SEC = 15;
 const imageCounts = [1, 2, 4];
-const qualities = ["standard", "high"] as const;
+const imageQualities = [
+  { id: "draft", label: "Draft", hint: "fast preview · ~768px" },
+  { id: "standard", label: "Standard", hint: "balanced · ~1024px" },
+  { id: "hd", label: "HD", hint: "detailed · ~1536px" },
+  { id: "ultra", label: "Ultra HD", hint: "max detail · ~2048px" },
+];
+const videoQualities = [
+  { id: "480p", label: "480p", hint: "fast & cheapest" },
+  { id: "720p", label: "720p HD", hint: "recommended" },
+  { id: "1080p", label: "1080p Full HD", hint: "sharpest, slower" },
+];
 
 const suggestions: Record<string, string[]> = {
   image: [
@@ -47,9 +59,13 @@ export function PromptStudio({
 
   const [prompt, setPrompt] = useState("");
   const [ratio, setRatio] = useState(kind === "video" ? "16:9" : "1:1");
-  const [duration, setDuration] = useState(6);
+  const [duration, setDuration] = useState(5);
   const [imageCount, setImageCount] = useState(1);
-  const [quality, setQuality] = useState<(typeof qualities)[number]>("high");
+  const [quality, setQuality] = useState(kind === "video" ? "720p" : "standard");
+  const [nativeAudio, setNativeAudio] = useState(false);
+  const [negativePrompt, setNegativePrompt] = useState("");
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [withVoice, setWithVoice] = useState(false);
   const [voiceText, setVoiceText] = useState("");
   const [voiceName, setVoiceName] = useState("");
@@ -74,7 +90,8 @@ export function PromptStudio({
   useEffect(() => {
     let live = true;
     const units = kind === "video" ? duration : imageCount;
-    fetch(`/api/estimate?task=${kind}&units=${units}`)
+    const audio = kind === "video" && nativeAudio && !withVoice ? "&audio=1" : "";
+    fetch(`/api/estimate?task=${kind}&units=${units}&quality=${quality}${audio}`)
       .then(async (r) => ({ ok: r.ok, d: await r.json() }))
       .then(({ ok, d }) => {
         if (!live) return;
@@ -90,7 +107,7 @@ export function PromptStudio({
     return () => {
       live = false;
     };
-  }, [kind, duration, imageCount, user?.plan]);
+  }, [kind, duration, imageCount, quality, nativeAudio, withVoice, user?.plan]);
   const estimate = quote?.credits ?? 0;
 
   async function onGenerate() {
@@ -100,9 +117,26 @@ export function PromptStudio({
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setElapsed(0);
+    const t0 = Date.now();
+    const timer = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000);
     const res = await dispatch(
-      createGeneration({ kind, prompt, aspectRatio: ratio, duration, imageCount, quality, withVoice, voiceText, voiceName, voiceStyle, idempotencyKey })
-    );
+      createGeneration({
+        kind,
+        prompt,
+        aspectRatio: ratio,
+        duration,
+        imageCount,
+        quality,
+        nativeAudio: kind === "video" && nativeAudio && !withVoice,
+        negativePrompt: negativePrompt.trim() || undefined,
+        withVoice,
+        voiceText,
+        voiceName,
+        voiceStyle,
+        idempotencyKey,
+      })
+    ).finally(() => clearInterval(timer));
     if (createGeneration.fulfilled.match(res)) {
       dispatch(setCredits(res.payload.credits));
     }
@@ -148,7 +182,7 @@ export function PromptStudio({
           <div className="flex flex-wrap gap-5">
             <Control label="Aspect ratio">
               <div className="flex gap-1.5">
-                {ratios.map((r) => (
+                {ratiosFor[kind].map((r) => (
                   <Chip key={r} active={ratio === r} onClick={() => setRatio(r)}>
                     {r}
                   </Chip>
@@ -158,23 +192,82 @@ export function PromptStudio({
 
             {kind === "image" && <Control label="Images per generation"><div className="flex gap-1.5">{imageCounts.map((n) => <Chip key={n} active={imageCount === n} onClick={() => setImageCount(n)}>{n}</Chip>)}</div></Control>}
 
-            <Control label="Quality"><div className="flex gap-1.5">{qualities.map((q) => <Chip key={q} active={quality === q} onClick={() => setQuality(q)}>{q}</Chip>)}</div></Control>
+            <Control label={kind === "video" ? "Quality / resolution" : "Quality"}>
+              <div className="flex flex-wrap gap-1.5">
+                {(kind === "video" ? videoQualities : imageQualities).map((q) => (
+                  <Chip key={q.id} active={quality === q.id} onClick={() => setQuality(q.id)} title={q.hint}>
+                    {q.label}
+                  </Chip>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-faint">
+                {(kind === "video" ? videoQualities : imageQualities).find((q) => q.id === quality)?.hint}
+              </p>
+            </Control>
 
             {kind === "video" && (
-              <Control label="Duration">
-                <div className="flex gap-1.5">
+              <Control label={`Duration · ${duration}s`}>
+                <div className="flex flex-wrap items-center gap-1.5">
                   {durations.map((d) => (
-                    <Chip
-                      key={d}
-                      active={duration === d}
-                      onClick={() => setDuration(d)}
-                    >
+                    <Chip key={d} active={duration === d} onClick={() => setDuration(d)}>
                       {d}s
                     </Chip>
                   ))}
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-line bg-base/60 px-2 py-1">
+                    <input
+                      type="number"
+                      min={MIN_SEC}
+                      max={MAX_SEC}
+                      value={duration}
+                      onChange={(e) => setDuration(Math.max(MIN_SEC, Math.min(MAX_SEC, Math.round(Number(e.target.value) || MIN_SEC))))}
+                      className="w-10 bg-transparent text-center text-xs text-ink outline-none"
+                      aria-label="Custom duration in seconds"
+                    />
+                    <span className="text-[11px] text-faint">sec</span>
+                  </span>
                 </div>
+                <input
+                  type="range"
+                  min={MIN_SEC}
+                  max={MAX_SEC}
+                  step={1}
+                  value={duration}
+                  onChange={(e) => setDuration(Number(e.target.value))}
+                  className="mt-2 w-full accent-brand"
+                  aria-label="Duration slider"
+                />
+                <p className="text-[11px] text-faint">Any length from {MIN_SEC}s to {MAX_SEC}s.</p>
               </Control>
             )}
+
+            <div className="basis-full">
+              <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-xs font-medium text-brand-light hover:text-brand">
+                {showAdvanced ? "− Hide" : "+ Show"} advanced options
+              </button>
+              {showAdvanced && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <input
+                    value={negativePrompt}
+                    onChange={(e) => setNegativePrompt(e.target.value)}
+                    maxLength={1000}
+                    placeholder="Avoid (negative prompt) — e.g. blurry, text, watermark"
+                    className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"
+                  />
+                  {kind === "video" && (
+                    <label className="flex items-center gap-2 text-sm text-ink-soft">
+                      <input
+                        type="checkbox"
+                        checked={nativeAudio && !withVoice}
+                        disabled={withVoice}
+                        onChange={(e) => setNativeAudio(e.target.checked)}
+                        className="accent-brand"
+                      />
+                      AI sound effects &amp; ambience (generated with the video)
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
 
             {kind === "video" && <div className="basis-full border-t border-line pt-4"><label className="flex items-center gap-2 text-sm text-ink-soft"><input type="checkbox" checked={withVoice} onChange={(e) => setWithVoice(e.target.checked)} className="accent-brand" /> Add spoken narration to this video</label>{withVoice && <div className="mt-3 grid gap-3 sm:grid-cols-2"><input value={voiceName} onChange={(e) => setVoiceName(e.target.value)} placeholder="Voice style/name (e.g. warm male narrator)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><input value={voiceStyle} onChange={(e) => setVoiceStyle(e.target.value)} placeholder="Tone (e.g. energetic, calm, dramatic)" className="rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/><textarea value={voiceText} onChange={(e) => setVoiceText(e.target.value)} rows={2} placeholder="Narration script (leave blank to narrate your video prompt)" className="sm:col-span-2 w-full resize-y rounded-lg border border-line bg-base/60 p-3 text-sm text-ink placeholder:text-faint"/></div>}</div>}
           </div>
@@ -192,7 +285,7 @@ export function PromptStudio({
             >
               {generating ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Generating…
+                  <Loader2 className="h-4 w-4 animate-spin" /> Generating… {elapsed > 0 ? `${elapsed}s` : ""}
                 </>
               ) : (
                 <>
@@ -265,13 +358,17 @@ function Chip({
   active,
   onClick,
   children,
+  title,
 }: {
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
+  title?: string;
 }) {
   return (
     <button
+      type="button"
+      title={title}
       onClick={onClick}
       className={cn(
         "rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all",

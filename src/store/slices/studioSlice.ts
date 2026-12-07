@@ -41,6 +41,51 @@ export const fetchGenerations = createAsyncThunk(
   }
 );
 
+/** Wait for a background generation job to finish (studios poll every 3s). */
+export async function waitForJob<T = { generation: Generation; credits: number; result?: unknown }>(
+  jobId: string,
+  opts: { timeoutMs?: number; onTick?: (elapsedSec: number) => void } = {}
+): Promise<T> {
+  const t0 = Date.now();
+  const limit = opts.timeoutMs ?? 15 * 60 * 1000;
+  let misses = 0;
+  while (Date.now() - t0 < limit) {
+    await new Promise((r) => setTimeout(r, 3000));
+    opts.onTick?.(Math.round((Date.now() - t0) / 1000));
+    let data: { status?: string; error?: string } & Record<string, unknown>;
+    try {
+      const res = await fetch(`/api/jobs/${jobId}`, { cache: "no-store" });
+      data = await res.json();
+      if (!res.ok) throw new Error(String(data?.error || res.status));
+      misses = 0;
+    } catch (e) {
+      // brief network / proxy blips: keep polling for a while
+      if (++misses > 10) throw e instanceof Error ? e : new Error("Lost contact with the server.");
+      continue;
+    }
+    if (data.status === "succeeded") return data as unknown as T;
+    if (data.status === "failed") throw new Error(String(data.error || "Generation failed"));
+  }
+  throw new Error("This is taking longer than usual. It will appear in My Creations when it finishes.");
+}
+
+/** POST a generation request in background mode and wait for the result. */
+export async function postAndWait<T = { generation: Generation; credits: number; result?: unknown }>(
+  url: string,
+  body: Record<string, unknown>,
+  opts: { onTick?: (elapsedSec: number) => void } = {}
+): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, async: true }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || "Generation failed");
+  if (res.status === 202 && data.jobId) return waitForJob<T>(data.jobId, opts);
+  return data as T;
+}
+
 export const createGeneration = createAsyncThunk(
   "studio/create",
   async (payload: {
@@ -50,21 +95,21 @@ export const createGeneration = createAsyncThunk(
     model?: string;
     duration?: number;
     imageCount?: number;
-    quality?: "standard" | "high";
+    quality?: string;
+    nativeAudio?: boolean;
+    negativePrompt?: string;
     withVoice?: boolean;
     voiceText?: string;
     voiceName?: string;
     voiceStyle?: string;
     idempotencyKey?: string;
   }) => {
-    const res = await fetch(`/api/generate/${payload.kind}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error || "Generation failed");
-    return data as { generation: Generation; credits: number };
+    const data = await postAndWait<{ generation: Generation; credits: number }>(
+      `/api/generate/${payload.kind}`,
+      payload as unknown as Record<string, unknown>
+    );
+    if (!data.generation) throw new Error("Generation finished without an output.");
+    return data;
   }
 );
 

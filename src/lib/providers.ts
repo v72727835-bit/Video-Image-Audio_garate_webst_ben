@@ -144,6 +144,16 @@ export function creditsFor(model: ModelLean, units: number) {
   return Math.ceil(model.creditsPerUnit * units);
 }
 
+/** Price multiplier for a quality tier, applied to the billable units
+ *  (images or seconds). Higher tiers use costlier provider models/sizes. */
+const IMAGE_Q: Record<string, number> = { draft: 0.67, standard: 1, hd: 1.5, ultra: 3, high: 1.5 };
+const VIDEO_Q: Record<string, number> = { "480p": 0.6, "720p": 1, "1080p": 1.6, standard: 0.6, high: 1 };
+export function qualityFactor(task: Task, quality?: string, opts: { nativeAudio?: boolean } = {}) {
+  if (task === "image") return IMAGE_Q[quality || "standard"] ?? 1;
+  if (task === "video") return (VIDEO_Q[quality || "720p"] ?? 1) * (opts.nativeAudio ? 1.25 : 1);
+  return 1;
+}
+
 /** Credits to actually bill once a job finishes. Demo/mock output (no provider
  *  key, or the mock fallback model) is free — the reservation is fully released. */
 export function billableCredits(model: ModelLean, units: number, mock?: boolean) {

@@ -23,9 +23,6 @@
 const API_V2 = "https://cloud.leonardo.ai/api/rest/v2";
 const API_V1 = "https://cloud.leonardo.ai/api/rest/v1";
 
-const IMAGE_MODEL = () => process.env.LEONARDO_IMAGE_MODEL || "lightning-xl";
-const EDIT_MODEL = () => process.env.LEONARDO_EDIT_MODEL || process.env.LEONARDO_IMAGE_MODEL || "lightning-xl";
-const VIDEO_MODEL = () => process.env.LEONARDO_VIDEO_MODEL || "motion_2.0";
 
 function authHeaders(apiKey: string) {
   return {
@@ -67,7 +64,9 @@ export interface GenImageOptions {
   modelId?: string;
   /** Product / style reference images (image-to-image). Switches to the edit model. */
   references?: ImageReference[];
-  quality?: "standard" | "high";
+  /** draft | standard | hd | ultra (legacy "high" = hd). */
+  quality?: string;
+  negativePrompt?: string;
 }
 
 export interface GenVideoOptions {
@@ -77,8 +76,12 @@ export interface GenVideoOptions {
   aspectRatio?: string;
   /** Uploaded image id to animate (image-to-video start frame). */
   startFrameId?: string;
+  /** Native AI sound (ambience / effects) from the video model. */
   withAudio?: boolean;
   modelId?: string;
+  /** 480p | 720p | 1080p (legacy "standard" = 480p, "high" = 720p). */
+  quality?: string;
+  negativePrompt?: string;
 }
 
 export interface GenResult {
@@ -87,6 +90,10 @@ export interface GenResult {
   providerJobId: string;
   creditsUsed: number;
   mock: boolean;
+  /** The provider model that actually produced the output. */
+  modelUsed?: string;
+  /** Video: whether the model honoured the requested duration. */
+  durationHonoured?: boolean;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,21 +151,6 @@ export function mockFault(prompt: string) {
 
 const clamp8 = (v: number, lo = 32, hi = 2048) =>
   Math.max(lo, Math.min(hi, Math.round(v / 8) * 8));
-
-/** Motion 2.0 only accepts a fixed set of width×height pairs. */
-function motionSize(aspectRatio?: string): { width: number; height: number } | null {
-  switch (aspectRatio) {
-    case "9:16":
-      return { width: 720, height: 1280 };
-    case "16:9":
-      return { width: 1280, height: 720 };
-    case "4:5":
-    case "3:4":
-      return { width: 576, height: 720 };
-    default:
-      return null; // 1:1 and others -> let the model use the start frame / default
-  }
-}
 
 /* ---------------- shared create + poll ---------------- */
 
@@ -266,87 +258,252 @@ async function pollGeneration(
 
 /* ---------------- Image generation ---------------- */
 
+export type ImageQuality = "draft" | "standard" | "hd" | "ultra";
+export const IMAGE_QUALITIES: ImageQuality[] = ["draft", "standard", "hd", "ultra"];
+
+/** Accept the new tier names and the legacy "standard" / "high" pair. */
+export function normalizeImageQuality(q: unknown): ImageQuality {
+  if (q === "draft" || q === "standard" || q === "hd" || q === "ultra") return q;
+  if (q === "high") return "hd";
+  return "standard";
+}
+
+/** What each quality tier means on Leonardo: model, its quality mode and the
+ *  output size relative to the base size for the aspect ratio (1024 on the long side). */
+const IMAGE_TIERS: Record<ImageQuality, { model: string; mode?: string; scale: number }> = {
+  draft: { model: "phoenix-v1.0", mode: "FAST", scale: 0.75 },
+  standard: { model: "phoenix-v1.0", mode: "QUALITY", scale: 1 },
+  hd: { model: "lucid-origin", mode: "FAST", scale: 1.5 },
+  ultra: { model: "lucid-origin", mode: "ULTRA", scale: 2 },
+};
+
+/** Per-model limits and how each model takes a reference image. */
+function imageModelSpec(model: string) {
+  if (/^lucid/i.test(model)) return { min: 16, max: 3840, modes: ["FAST", "ULTRA"], ref: "content" as const };
+  if (/^phoenix/i.test(model)) return { min: 32, max: 2048, modes: ["FAST", "QUALITY", "ULTRA"], ref: "content" as const };
+  if (/kontext/i.test(model)) return { min: 32, max: 2048, modes: [] as string[], ref: "image_reference" as const };
+  if (/^flux/i.test(model)) return { min: 480, max: 2048, modes: [] as string[], ref: "content" as const };
+  return { min: 32, max: 2048, modes: [] as string[], ref: "image_reference" as const };
+}
+
+/** Fit width×height inside the model's limits, keeping the aspect ratio. */
+function fitDims(w: number, h: number, min: number, max: number): [number, number] {
+  let k = Math.min(1, max / Math.max(w, h));
+  if (Math.min(w, h) * k < min) k = min / Math.min(w, h);
+  return [clamp8(w * k, min, max), clamp8(h * k, min, max)];
+}
+
 export async function generateImage(opts: GenImageOptions): Promise<GenResult> {
   const { prompt, width = 1024, height = 1024, numImages = 1, apiKey = "", references } = opts;
-  const scale = opts.quality === "standard" ? 0.75 : 1;
-  const w = Math.round(width * scale);
-  const h = Math.round(height * scale);
+  const quality = normalizeImageQuality(opts.quality);
+  const tier = IMAGE_TIERS[quality];
+  const w = Math.round(width * tier.scale);
+  const h = Math.round(height * tier.scale);
 
   if (!apiKey) {
     mockFault(prompt);
     await sleep(1400);
-    const outputs = mockImages(prompt + Date.now(), numImages, w, h);
+    const outputs = mockImages(prompt + Date.now(), numImages, Math.min(w, 1024), Math.min(h, 1024));
     return {
       outputs,
       thumbnail: outputs[0],
       providerJobId: "mock-" + Date.now(),
       creditsUsed: numImages * 6,
       mock: true,
+      modelUsed: "demo",
     };
   }
 
-  const hasRef = references && references.length > 0;
-  const baseParams: Record<string, unknown> = {
-    prompt,
-    width: clamp8(w),
-    height: clamp8(h),
-    quantity: Math.max(1, Math.min(8, numImages)),
-  };
-  if (hasRef) {
-    baseParams.guidances = {
-      image_reference: references!.slice(0, 4).map((r) => ({
+  const hasRef = Boolean(references && references.length > 0);
+  const paramsFor = (m: string): Record<string, unknown> => {
+    const spec = imageModelSpec(m);
+    const [pw, ph] = fitDims(w, h, spec.min, spec.max);
+    const p: Record<string, unknown> = {
+      prompt,
+      width: pw,
+      height: ph,
+      quantity: Math.max(1, Math.min(8, numImages)),
+    };
+    if (opts.negativePrompt && !/^flux/i.test(m)) p.negative_prompt = opts.negativePrompt.slice(0, 1000);
+    if (spec.modes.length) {
+      const want = tier.mode && spec.modes.includes(tier.mode) ? tier.mode : quality === "ultra" ? "ULTRA" : spec.modes[0];
+      p.mode = spec.modes.includes(want) ? want : spec.modes[0];
+    }
+    if (hasRef) {
+      const refs = references!.slice(0, spec.ref === "content" ? 1 : 4).map((r) => ({
         image: { id: r.id, type: r.type || "UPLOADED" },
         strength: r.strength || "MID",
-      })),
-    };
-  }
+      }));
+      p.guidances = spec.ref === "content" ? { content: refs } : { image_reference: refs };
+    }
+    return p;
+  };
 
-  // Some models require a `mode` (FAST | QUALITY | ULTRA); others reject it.
-  const modeVal = opts.quality === "standard" ? "FAST" : "QUALITY";
-  const needsMode = (m: string) => /lightning|phoenix|lucid|kino|anime|album|vision|diffusion/i.test(m);
-  const paramsFor = (m: string) => (needsMode(m) ? { ...baseParams, mode: modeVal } : { ...baseParams });
-
-  // Try the configured model first, then widely-available fallbacks — so a model
-  // that isn't enabled on this account doesn't block us.
+  // Best model for the tier first, then widely-available fallbacks — so a model
+  // that isn't enabled on this account doesn't block the user.
+  const envModel = hasRef ? process.env.LEONARDO_EDIT_MODEL : process.env.LEONARDO_IMAGE_MODEL;
   const candidates = Array.from(
-    new Set([
-      opts.modelId,
-      hasRef ? EDIT_MODEL() : IMAGE_MODEL(),
-      IMAGE_MODEL(),
-      "lightning-xl",
-      "phoenix-v1.0",
-      "flux-dev",
-    ].filter(Boolean) as string[])
+    new Set(
+      [
+        opts.modelId,
+        envModel,
+        hasRef ? "flux-kontext-pro" : tier.model,
+        tier.model,
+        "phoenix-v1.0",
+        "flux-dev",
+      ].filter(Boolean) as string[]
+    )
   );
 
   let generationId = "";
   let apiCreditCost: number | null = null;
-  let lastErr: unknown;
+  let usedModel = "";
+  const errors: string[] = [];
   for (const m of candidates) {
     try {
       const r = await createGeneration(apiKey, m, paramsFor(m));
       generationId = r.generationId;
       apiCreditCost = r.apiCreditCost;
+      usedModel = m;
       break;
     } catch (e) {
-      lastErr = e;
+      errors.push(`${m}: ${(e as Error).message}`);
     }
   }
-  if (!generationId) throw lastErr instanceof Error ? lastErr : new Error("Leonardo image request failed");
-  const outputs = await pollGeneration(apiKey, generationId, { video: false });
+  if (!generationId) throw new Error(`Leonardo image request failed — ${errors.join(" | ").slice(0, 600)}`);
+  const outputs = await pollGeneration(apiKey, generationId, { video: false, tries: quality === "ultra" ? 60 : 40 });
   return {
     outputs,
     thumbnail: outputs[0] || "",
     providerJobId: generationId,
     creditsUsed: apiCreditCost ?? numImages * 6,
     mock: false,
+    modelUsed: usedModel,
   };
 }
 
-/* ---------------- Video generation (Motion / text & image to video) ---------------- */
+/* ---------------- Video generation (text & image to video) ---------------- */
+
+export type VideoQuality = "480p" | "720p" | "1080p";
+export const VIDEO_QUALITIES: VideoQuality[] = ["480p", "720p", "1080p"];
+export const VIDEO_MIN_SEC = 4;
+export const VIDEO_MAX_SEC = 15;
+
+export function normalizeVideoQuality(q: unknown): VideoQuality {
+  if (q === "480p" || q === "720p" || q === "1080p") return q;
+  if (q === "standard") return "480p";
+  return "720p"; // legacy "high" and anything else
+}
+
+const VIDEO_DIMS: Record<VideoQuality, Record<string, [number, number]>> = {
+  "480p": { "16:9": [864, 480], "9:16": [480, 864], "1:1": [640, 640], "4:3": [640, 480], "3:4": [480, 640], "4:5": [576, 720] },
+  "720p": { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960], "4:3": [960, 720], "3:4": [720, 960], "4:5": [720, 900] },
+  "1080p": { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1440, 1440], "4:3": [1440, 1080], "3:4": [1080, 1440], "4:5": [1080, 1350] },
+};
+
+/** Motion 2.0 only accepts a fixed set of width×height pairs (and no duration). */
+function motionSize(aspectRatio: string | undefined, q: VideoQuality): { width: number; height: number } | null {
+  const hd = q !== "480p";
+  switch (aspectRatio) {
+    case "9:16":
+      return hd ? { width: 720, height: 1280 } : { width: 480, height: 832 };
+    case "16:9":
+      return hd ? { width: 1280, height: 720 } : { width: 832, height: 480 };
+    case "4:5":
+    case "3:4":
+      return { width: 576, height: 720 };
+    default:
+      return null; // 1:1 and others -> the model decides
+  }
+}
+
+interface VideoAttempt {
+  model: string;
+  /** Does this model honour a requested duration? (Motion 2.0 does not.) */
+  duration: boolean;
+  build: () => Record<string, unknown>;
+}
+
+/** Ordered list of (model, parameters) to try for the requested quality. */
+function videoPlan(o: {
+  prompt: string;
+  duration: number;
+  aspectRatio?: string;
+  quality: VideoQuality;
+  withAudio: boolean;
+  negativePrompt?: string;
+  startFrameId?: string;
+}): VideoAttempt[] {
+  const ar = o.aspectRatio && VIDEO_DIMS["720p"][o.aspectRatio] ? o.aspectRatio : "16:9";
+  const dims = (q: VideoQuality) => VIDEO_DIMS[q][ar];
+  const modeOf = (q: VideoQuality) => (q === "480p" ? "RESOLUTION_480" : q === "720p" ? "RESOLUTION_720" : "RESOLUTION_1080");
+  const startFrame = o.startFrameId ? { guidances: { start_frame: [{ image: { id: o.startFrameId, type: "UPLOADED" } }] } } : {};
+  const neg = o.negativePrompt ? { negative_prompt: o.negativePrompt.slice(0, 1000) } : {};
+
+  const seedance = (model: string, q: VideoQuality): VideoAttempt => ({
+    model,
+    duration: true,
+    build: () => {
+      const [width, height] = dims(q);
+      return {
+        prompt: o.prompt.slice(0, 5000),
+        duration: Math.min(15, Math.max(4, o.duration)),
+        width,
+        height,
+        mode: modeOf(q),
+        quantity: 1,
+        motion_has_audio: o.withAudio,
+        ...startFrame,
+      };
+    },
+  });
+  const kling = (q: VideoQuality): VideoAttempt => ({
+    model: "kling-3.0",
+    duration: true,
+    build: () => {
+      const kq = q === "480p" ? "720p" : q;
+      // Kling 3.0 lists 16:9, 1:1 and 9:16 only.
+      const kar = ar === "9:16" || ar === "3:4" || ar === "4:5" ? "9:16" : ar === "1:1" ? "1:1" : "16:9";
+      const [width, height] = VIDEO_DIMS[kq][kar];
+      return {
+        prompt: o.prompt.slice(0, 2500),
+        duration: Math.min(15, Math.max(3, o.duration)),
+        width,
+        height,
+        mode: modeOf(kq),
+        motion_has_audio: o.withAudio,
+        ...startFrame,
+      };
+    },
+  });
+  const motion = (q: VideoQuality): VideoAttempt => ({
+    model: "motion_2.0",
+    duration: false,
+    build: () => {
+      const s = motionSize(ar, q);
+      return { prompt: o.prompt, quantity: 1, prompt_enhance: "AUTO", frame_interpolation: true, ...(s || {}), ...neg, ...startFrame };
+    },
+  });
+
+  const env = process.env.LEONARDO_VIDEO_MODEL;
+  const plan: VideoAttempt[] =
+    o.quality === "1080p"
+      ? [seedance("seedance-2.0", "1080p"), kling("1080p"), seedance("seedance-2.0-fast", "720p"), motion("720p")]
+      : o.quality === "720p"
+        ? [seedance("seedance-2.0-fast", "720p"), kling("720p"), seedance("seedance-2.0", "720p"), motion("720p")]
+        : [seedance("seedance-2.0-fast", "480p"), seedance("seedance-2.0", "480p"), motion("480p")];
+  // An admin-pinned model (env) goes first when it is one we know how to drive.
+  if (env && env !== plan[0].model) {
+    const known = plan.find((a) => a.model === env);
+    if (known) return [known, ...plan.filter((a) => a !== known)];
+  }
+  return plan;
+}
 
 export async function generateVideo(opts: GenVideoOptions): Promise<GenResult> {
   const { prompt, duration = 5, apiKey = "", aspectRatio, startFrameId } = opts;
+  const quality = normalizeVideoQuality(opts.quality);
+  const dur = Math.round(Math.min(VIDEO_MAX_SEC, Math.max(VIDEO_MIN_SEC, duration)));
 
   if (!apiKey) {
     mockFault(prompt);
@@ -357,45 +514,35 @@ export async function generateVideo(opts: GenVideoOptions): Promise<GenResult> {
       providerJobId: "mock-vid-" + Date.now(),
       creditsUsed: Math.max(1, Math.round(duration)) * 16,
       mock: true,
+      modelUsed: "demo",
     };
   }
 
-  const model = opts.modelId || VIDEO_MODEL();
-  const isVeo = /^veo/i.test(model);
-  const parameters: Record<string, unknown> = { prompt, quantity: 1 };
+  const attempts = opts.modelId
+    ? [{ model: opts.modelId, duration: true, build: () => ({ prompt, quantity: 1, duration: dur }) } as VideoAttempt]
+    : videoPlan({ prompt, duration: dur, aspectRatio, quality, withAudio: Boolean(opts.withAudio), negativePrompt: opts.negativePrompt, startFrameId });
 
-  if (isVeo) {
-    parameters.duration = [4, 6, 8].includes(Math.round(duration)) ? Math.round(duration) : 8;
-    parameters.motion_has_audio = opts.withAudio ?? true;
-    const s = motionSize(aspectRatio) || { width: 1280, height: 720 };
-    parameters.width = s.width;
-    parameters.height = s.height;
-  } else {
-    // motion_2.0 family
-    parameters.prompt_enhance = "AUTO";
-    parameters.frame_interpolation = true;
-    const s = motionSize(aspectRatio);
-    if (s) {
-      parameters.width = s.width;
-      parameters.height = s.height;
+  const errors: string[] = [];
+  for (const a of attempts) {
+    let created: CreateResult;
+    try {
+      created = await createGeneration(apiKey, a.model, a.build());
+    } catch (e) {
+      errors.push(`${a.model}: ${(e as Error).message}`);
+      continue; // model not enabled / rejected these params — try the next one
     }
-  }
-
-  if (startFrameId) {
-    parameters.guidances = {
-      start_frame: [{ image: { id: startFrameId, type: "UPLOADED" } }],
+    const outputs = await pollGeneration(apiKey, created.generationId, { video: true, tries: 140, intervalMs: 4000 });
+    return {
+      outputs,
+      thumbnail: "",
+      providerJobId: created.generationId,
+      creditsUsed: created.apiCreditCost ?? dur * 16,
+      mock: false,
+      modelUsed: a.model,
+      durationHonoured: a.duration,
     };
   }
-
-  const { generationId, apiCreditCost } = await createGeneration(apiKey, model, parameters);
-  const outputs = await pollGeneration(apiKey, generationId, { video: true });
-  return {
-    outputs,
-    thumbnail: "",
-    providerJobId: generationId,
-    creditsUsed: apiCreditCost ?? Math.max(1, Math.round(duration)) * 16,
-    mock: false,
-  };
+  throw new Error(`Leonardo video request failed — ${errors.join(" | ").slice(0, 700)}`);
 }
 
 /* ---------------- Init-image upload (presigned) ---------------- */

@@ -178,7 +178,15 @@ export async function exportImageFormat(
 
 /* ---------------------------- dimensions ---------------------------- */
 
-export function dimsFor(aspect: string): [number, number] {
+/** Output frame size for an aspect ratio at a video quality (480p / 720p / 1080p). */
+export function dimsFor(aspect: string, quality?: string): [number, number] {
+  const short = quality === "1080p" ? 1080 : quality === "480p" ? 480 : 720;
+  if (short !== 720) {
+    const long = short === 1080 ? 1920 : 854;
+    if (aspect === "9:16") return [short, long];
+    if (aspect === "1:1") return [short, short];
+    return [long, short];
+  }
   switch (aspect) {
     case "9:16":
       return [720, 1280];
@@ -476,8 +484,11 @@ export async function assemble(o: {
   voiceFile?: string;
   burnCaptions: boolean;
   srtFile: string;
+  /** Output frame rate (24 or 30). */
+  fps?: number;
   onStep?: (step: string) => Promise<void> | void;
 }): Promise<AssembleResult> {
+  const FPS = o.fps === 30 ? 30 : 24;
   const { width: W, height: H } = o;
   const total = o.scenes.reduce((s, x) => s + x.duration, 0);
   const norm: string[] = [];
@@ -490,7 +501,7 @@ export async function assemble(o: {
     await ff([
       "-i", s.file,
       "-vf",
-      `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=24,tpad=stop_mode=clone:stop_duration=${s.duration},fade=t=in:st=0:d=0.25,fade=t=out:st=${fo}:d=0.25,format=yuv420p`,
+      `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${FPS},tpad=stop_mode=clone:stop_duration=${s.duration},fade=t=in:st=0:d=0.25,fade=t=out:st=${fo}:d=0.25,format=yuv420p`,
       "-t", String(s.duration), "-an",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", n,
     ]);

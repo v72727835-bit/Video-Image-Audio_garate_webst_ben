@@ -32,6 +32,8 @@ export function serializeProject(p: any) {
     brief: p.brief,
     tone: p.tone,
     aspectRatio: p.aspectRatio,
+    quality: p.quality || "720p",
+    fps: p.fps || 24,
     music: p.music,
     captions: p.captions,
     voice: p.voice,

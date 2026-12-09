@@ -16,6 +16,7 @@ import crypto from "crypto";
 import { audioFile, generationMediaFile } from "@/lib/storage";
 import { synthesizeSpeech } from "@/lib/voice";
 import { muxNarration } from "@/lib/media";
+import { getOwnedAsset, leonardoRefId } from "@/lib/assets";
 
 export const maxDuration = 300;
 
@@ -50,6 +51,10 @@ export async function POST(req: Request) {
     if (withVoice && !elevenKey) {
       return NextResponse.json({ error: "Video narration needs an ElevenLabs API key. Add it in Admin → API Keys, or turn off narration." }, { status: 503 });
     }
+    // Image to video: an owned uploaded image becomes the opening frame.
+    const startAsset = typeof body.startAssetId === "string" && body.startAssetId
+      ? await getOwnedAsset(session.id, body.startAssetId)
+      : null;
     const models = await routeModels({ task: "video", plan: user.plan });
     const units = dur * qualityFactor("video", quality, { nativeAudio });
     const estimate = estimateCredits(models, units);
@@ -81,6 +86,7 @@ export async function POST(req: Request) {
     const id = jobId;
     const work = async () => {
       const apiKey = await getKey("LEONARDO_API_KEY");
+      const startFrameId = startAsset && apiKey ? await leonardoRefId(startAsset, apiKey) : undefined;
       const routed = await runRouted({
         models,
         maxAttempts: job.maxAttempts,
@@ -94,6 +100,7 @@ export async function POST(req: Request) {
             quality,
             withAudio: nativeAudio && !withVoice,
             negativePrompt,
+            startFrameId: m.provider === "mock" ? undefined : startFrameId,
             apiKey: m.provider === "mock" ? "" : apiKey,
           }),
       });

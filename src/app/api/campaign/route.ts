@@ -45,6 +45,11 @@ export async function POST(req: Request) {
         currency: "INR",
       },
       platforms: Array.isArray(b.platforms) ? b.platforms.slice(0, 8).map(String) : [],
+      setup: Object.fromEntries(
+        Object.entries((b.setup && typeof b.setup === "object" ? b.setup : {}) as Record<string, unknown>)
+          .filter(([k]) => ["adFormat", "ratio", "quality", "cta", "startDate", "bidStrategy", "frequencyCap", "placements", "utm"].includes(k))
+          .map(([k, v]) => [k, String(v).slice(0, 200)])
+      ),
       creative,
       status: "ready",
     });

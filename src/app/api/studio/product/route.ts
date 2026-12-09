@@ -7,9 +7,9 @@ import { Generation } from "@/models/Generation";
 import { GenerationJob } from "@/models/GenerationJob";
 import { getSession } from "@/lib/auth";
 import { getKey } from "@/lib/keys";
-import { generateImage, generateVideo, removeBackground } from "@/lib/leonardo";
+import { generateImage, generateVideo, removeBackground, normalizeVideoQuality, normalizeImageQuality } from "@/lib/leonardo";
 import { getOwnedAsset, leonardoRefId } from "@/lib/assets";
-import { routeModels, estimateCredits, runRouted, attemptsOf, billableCredits } from "@/lib/providers";
+import { routeModels, estimateCredits, runRouted, attemptsOf, billableCredits, qualityFactor } from "@/lib/providers";
 import { startJob, finishJob, failJob, heartbeat, recoverStaleJobs, JobError } from "@/lib/jobs";
 import { errorResponse } from "@/lib/http";
 import { toGeneration } from "@/lib/serialize";
@@ -17,7 +17,7 @@ import { dimsFor } from "@/lib/media";
 import { generationMediaFile } from "@/lib/storage";
 import { logActivity } from "@/lib/activity";
 
-export const maxDuration = 300;
+export const maxDuration = 600;
 
 type Mode = "image" | "photoshoot" | "video";
 
@@ -39,7 +39,10 @@ export async function POST(req: Request) {
     const mode: Mode = ["image", "photoshoot", "video"].includes(body.mode) ? body.mode : "image";
     const prompt = String(body.prompt || "").trim();
     const aspectRatio = ["16:9", "9:16", "1:1", "4:5"].includes(body.aspectRatio) ? body.aspectRatio : "1:1";
-    const duration = Math.min(Math.max(Number(body.duration) || 5, 4), 12);
+    const duration = Math.round(Math.min(Math.max(Number(body.duration) || 5, 4), 15));
+    const videoQuality = normalizeVideoQuality(body.quality);
+    const imageQuality = normalizeImageQuality(body.quality);
+    const numImages = Math.min(4, Math.max(1, Number(body.numImages) || 2));
     const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined;
 
     if (mode !== "photoshoot" && prompt.length < 3) {
@@ -59,7 +62,8 @@ export async function POST(req: Request) {
 
     const apiKey = await getKey("LEONARDO_API_KEY");
     const task = mode === "video" ? "video" : "image";
-    const units = mode === "video" ? duration : 1;
+    const units = mode === "video" ? duration * qualityFactor("video", videoQuality)
+      : mode === "image" ? numImages * qualityFactor("image", imageQuality) : 1;
     const models = await routeModels({ task, plan: user.plan });
     const estimate = estimateCredits(models, units);
 
@@ -92,7 +96,7 @@ export async function POST(req: Request) {
     const routed = await runRouted({
       models,
       maxAttempts: job.maxAttempts,
-      timeoutMs: 280_000,
+      timeoutMs: mode === "video" ? 560_000 : 280_000,
       beat: () => heartbeat(jobId!),
       run: async (m) => {
         const useReal = m.provider !== "mock" && Boolean(apiKey);
@@ -127,6 +131,7 @@ export async function POST(req: Request) {
             duration,
             aspectRatio: aspectRatio === "4:5" ? "9:16" : aspectRatio,
             apiKey: useReal ? apiKey : "",
+            quality: videoQuality,
             startFrameId: refId || undefined,
           });
           return r;
@@ -136,7 +141,8 @@ export async function POST(req: Request) {
           prompt,
           width: w,
           height: h,
-          numImages: Math.min(4, Math.max(1, Number(body.numImages) || 2)),
+          numImages,
+          quality: imageQuality,
           apiKey: useReal ? apiKey : "",
           references: refId ? [{ id: refId, type: "UPLOADED", strength: "HIGH" }] : undefined,
         });

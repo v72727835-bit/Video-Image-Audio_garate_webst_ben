@@ -182,3 +182,47 @@ export function buildScript(
     )
     .join("\n\n");
 }
+
+/**
+ * Turn a user-written script into scenes. Paragraphs (blank-line separated)
+ * become scenes; a single long paragraph is split into sentence groups sized
+ * to roughly `sceneSeconds` of narration (~2.5 spoken words per second).
+ */
+export function planFromScript(
+  script: string,
+  opts: { tone?: Tone; sceneSeconds?: number; title?: string } = {}
+): PlanResult {
+  const tone = opts.tone || "cinematic";
+  const target = Math.min(10, Math.max(4, Math.round(opts.sceneSeconds || 6)));
+  const text = script.replace(/\r/g, "").trim();
+  let chunks = text.split(/\n\s*\n+/).map(clean).filter((s) => s.length > 1);
+  if (chunks.length < 2) {
+    const sentences = text.split(/(?<=[.!?।])\s+|\n+/).map(clean).filter((s) => s.length > 1);
+    const maxWords = Math.round(target * 2.5);
+    chunks = [];
+    let cur = "";
+    for (const s of sentences) {
+      const next = cur ? `${cur} ${s}` : s;
+      if (cur && next.split(" ").length > maxWords) {
+        chunks.push(cur);
+        cur = s;
+      } else cur = next;
+    }
+    if (cur) chunks.push(cur);
+  }
+  chunks = chunks.slice(0, 480);
+  const order = orderFor(Math.max(chunks.length, 1));
+  const scenes: PlannedScene[] = chunks.map((c, i) => {
+    const beat = BEATS[order[i] || "introduce"];
+    const words = c.split(" ").length;
+    const duration = Math.min(10, Math.max(4, Math.ceil(words / 2.5)));
+    return {
+      title: `${i + 1}. ${beat.title}`,
+      narration: c,
+      prompt: `${beat.shot}, ${c.replace(/[.!?।]+$/, "").slice(0, 300)}, ${TONE_WORDS[tone]}`,
+      camera: beat.camera,
+      duration,
+    };
+  });
+  return { title: opts.title || titleOf(text), scenes };
+}

@@ -67,6 +67,15 @@ export default function AdsPage() {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [authName, setAuthName] = useState("");
   const [authing, setAuthing] = useState(false);
+  const [showAdv, setShowAdv] = useState(false);
+  const [adv, setAdv] = useState({ startDate: new Date().toISOString().slice(0, 10), bidStrategy: "Lowest cost (auto)", frequencyCap: "3 per week", placements: "Automatic", utm: "" });
+  const [modal, setModal] = useState<"none" | "library" | "ab">("none");
+  const [library, setLibrary] = useState<(Campaign & { product?: string; createdAt?: string })[] | null>(null);
+  async function openLibrary() {
+    setModal("library"); setLibrary(null);
+    const r = await fetch("/api/campaign").catch(() => null);
+    setLibrary(r?.ok ? (await r.json()).items || [] : []);
+  }
 
   const age = AGES[ageIdx];
   const days = DURATIONS[durIdx].d;
@@ -91,6 +100,7 @@ export default function AdsPage() {
           audience: { location, ageMin: age.min, ageMax: age.max, gender, interests },
           budget: { daily: Number(daily) || 0, total, days },
           platforms,
+          setup: { adFormat, ratio, quality, cta, ...adv },
         }),
       });
       const d = await r.json();
@@ -132,10 +142,10 @@ export default function AdsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={generate} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-light to-indigo px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_24px_-10px_rgba(139,92,246,0.9)] disabled:opacity-60"><Plus className="h-4 w-4" /> Create Campaign</button>
-          <HeaderBtn Icon={Library}>Campaign Library</HeaderBtn>
-          <HeaderBtn Icon={Images}>Ad Assets</HeaderBtn>
-          <HeaderBtn Icon={BarChart3}>Performance</HeaderBtn>
-          <HeaderBtn Icon={FlaskConical}>A/B Test</HeaderBtn>
+          <HeaderBtn Icon={Library} onClick={openLibrary}>Campaign Library</HeaderBtn>
+          <HeaderBtn Icon={Images} href="/dashboard/assets">Ad Assets</HeaderBtn>
+          <HeaderBtn Icon={BarChart3} href="/dashboard/insights">Performance</HeaderBtn>
+          <HeaderBtn Icon={FlaskConical} onClick={() => setModal("ab")}>A/B Test</HeaderBtn>
         </div>
       </div>
 
@@ -257,7 +267,16 @@ export default function AdsPage() {
                 <Field label="Aspect Ratio"><select value={ratio} onChange={(e) => setRatio(e.target.value)} className="sel">{RATIOS.map((x) => <option key={x}>{x}</option>)}</select></Field>
                 <Field label="Quality"><select value={quality} onChange={(e) => setQuality(e.target.value)} className="sel">{QUALITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
                 <Field label="CTA (Call to Action)"><select value={cta} onChange={(e) => setCta(e.target.value)} className="sel">{CTAS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-                <button className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface py-1.5 text-[11px] text-muted hover:border-brand/40"><Plus className="h-3.5 w-3.5" /> Advanced Settings</button>
+                <button type="button" onClick={() => setShowAdv((v) => !v)} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface py-1.5 text-[11px] text-muted hover:border-brand/40"><Plus className={cn("h-3.5 w-3.5 transition-transform", showAdv && "rotate-45")} /> {showAdv ? "Hide advanced settings" : "Advanced Settings"}</button>
+                {showAdv && (
+                  <div className="space-y-2 rounded-lg border border-line bg-surface/40 p-2">
+                    <Field label="Start date"><input type="date" value={adv.startDate} onChange={(e) => setAdv({ ...adv, startDate: e.target.value })} className="sel" /></Field>
+                    <Field label="Bid strategy"><select value={adv.bidStrategy} onChange={(e) => setAdv({ ...adv, bidStrategy: e.target.value })} className="sel">{["Lowest cost (auto)", "Cost cap", "Bid cap", "Target ROAS"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                    <Field label="Frequency cap"><select value={adv.frequencyCap} onChange={(e) => setAdv({ ...adv, frequencyCap: e.target.value })} className="sel">{["No cap", "1 per day", "3 per week", "5 per week"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                    <Field label="Placements"><select value={adv.placements} onChange={(e) => setAdv({ ...adv, placements: e.target.value })} className="sel">{["Automatic", "Feeds only", "Stories & Reels only", "Video in-stream only"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                    <Field label="UTM / tracking tag"><input value={adv.utm} onChange={(e) => setAdv({ ...adv, utm: e.target.value.slice(0, 120) })} placeholder="utm_campaign=summer_sale" className="sel" /></Field>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -315,12 +334,74 @@ export default function AdsPage() {
           <p className="text-center text-[10px] text-faint">Need the full dashboard? <Link href="/dashboard/insights" className="text-brand-light">View Performance →</Link></p>
         </div>
       </div>
+
+      {modal !== "none" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setModal("none")} />
+          <div className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-elevated p-5 shadow-2xl">
+            <button type="button" onClick={() => setModal("none")} className="absolute right-4 top-4 text-faint hover:text-ink"><X className="h-4 w-4" /></button>
+            {modal === "library" ? (
+              <>
+                <h3 className="font-display text-lg font-semibold text-ink">Campaign Library</h3>
+                <p className="mb-3 text-xs text-muted">Your saved campaign packages. Open one to review or launch it.</p>
+                {library === null ? <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-brand-light" /></div>
+                  : library.length === 0 ? <p className="py-6 text-center text-sm text-muted">No campaigns yet — generate your first one.</p>
+                  : (
+                    <div className="space-y-2">
+                      {library.map((c) => (
+                        <button key={c.id} type="button" onClick={() => { setCampaign(c); setProduct(c.product || c.name); setModal("none"); }} className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-left hover:border-brand/50">
+                          <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{c.name}</span><span className="text-[11px] text-faint">{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ""}</span></span>
+                          <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", c.launch?.authorized ? "bg-teal/15 text-teal" : "bg-amber/15 text-amber")}>{c.launch?.authorized ? "authorized" : c.status}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+              </>
+            ) : (
+              <>
+                <h3 className="font-display text-lg font-semibold text-ink">A/B Test</h3>
+                {!campaign ? (
+                  <>
+                    <p className="mt-2 text-sm text-muted">Generate a campaign first — then you get two hooks and two calls to action to test against each other.</p>
+                    <button type="button" onClick={() => { setModal("none"); void generate(); }} disabled={!canGo} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-light to-indigo px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Rocket className="h-4 w-4" /> Generate campaign</button>
+                    {!canGo && <p className="mt-2 text-xs text-faint">Enter a product name in step 1 first.</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-3 text-xs text-muted">Run both variants with an even budget split for at least 7 days, then keep the winner.</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {["A", "B"].map((v, i) => (
+                        <div key={v} className="rounded-xl border border-line bg-surface p-3">
+                          <p className="mb-1.5 text-xs font-bold text-brand-light">Variant {v}</p>
+                          <p className="text-[11px] text-faint">Hook</p>
+                          <p className="mb-2 text-sm text-ink-soft">{campaign.creative.hooks[i] || campaign.creative.hooks[0] || "—"}</p>
+                          <p className="text-[11px] text-faint">Call to action</p>
+                          <p className="mb-2 text-sm text-ink-soft">{campaign.creative.ctas[i] || campaign.creative.ctas[0] || cta}</p>
+                          <p className="text-[11px] text-faint">Budget</p>
+                          <p className="text-sm text-ink-soft">₹{Math.round((Number(daily) || 0) / 2).toLocaleString()}/day</p>
+                        </div>
+                      ))}
+                    </div>
+                    <button type="button" onClick={() => {
+                      const txt = ["A", "B"].map((v, i) => `Variant ${v}\nHook: ${campaign.creative.hooks[i] || campaign.creative.hooks[0] || ""}\nCTA: ${campaign.creative.ctas[i] || campaign.creative.ctas[0] || cta}\nBudget: ₹${Math.round((Number(daily) || 0) / 2)}/day`).join("\n\n");
+                      void navigator.clipboard?.writeText(txt);
+                      setModal("none");
+                    }} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm text-ink-soft hover:border-brand/40">Copy test plan</button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function HeaderBtn({ Icon, children }: { Icon: typeof Megaphone; children: React.ReactNode }) {
-  return <button className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft hover:border-brand/40"><Icon className="h-4 w-4" /> {children}</button>;
+function HeaderBtn({ Icon, children, onClick, href }: { Icon: typeof Megaphone; children: React.ReactNode; onClick?: () => void; href?: string }) {
+  const cls = "inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft hover:border-brand/40";
+  if (href) return <Link href={href} className={cls}><Icon className="h-4 w-4" /> {children}</Link>;
+  return <button type="button" onClick={onClick} className={cls}><Icon className="h-4 w-4" /> {children}</button>;
 }
 function CTab({ active, onClick, Icon, children }: { active: boolean; onClick: () => void; Icon: typeof Video; children: React.ReactNode }) {
   return <button onClick={onClick} className={cn("inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors", active ? "bg-gradient-to-r from-brand-light to-indigo text-white" : "border border-line bg-surface text-muted hover:text-ink-soft")}><Icon className="h-3 w-3" /> {children}</button>;

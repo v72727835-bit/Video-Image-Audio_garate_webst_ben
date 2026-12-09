@@ -15,7 +15,7 @@ import {
 import { generateVideo, mockFault } from "./leonardo";
 import { getKey } from "./keys";
 import {
-  routeModels, estimateCredits, creditsFor, runRouted, attemptsOf, ProviderError, type ModelLean,
+  routeModels, estimateCredits, creditsFor, qualityFactor, runRouted, attemptsOf, ProviderError, type ModelLean,
 } from "./providers";
 import { startJob, finishJob, failJob, heartbeat, assertCanStart, recoverStaleJobs, JobError } from "./jobs";
 import { getSetting } from "./settings";
@@ -72,6 +72,11 @@ function voiceFileName(project: any) {
 
 /* ------------------------------ estimate ------------------------------ */
 
+/** Billable video seconds for a scene at the project's quality. */
+function sceneUnits(project: any, seconds: number) {
+  return seconds * qualityFactor("video", project.quality || "720p");
+}
+
 export async function estimateProject(project: any, plan: string, indexes?: number[]) {
   const todo = project.scenes.filter((s: any) =>
     indexes ? indexes.includes(s.index) : s.status !== "done"
@@ -80,7 +85,7 @@ export async function estimateProject(project: any, plan: string, indexes?: numb
   const perScene = todo.map((s: any) => ({
     index: s.index,
     seconds: s.duration,
-    credits: estimateCredits(videoModels, s.duration),
+    credits: estimateCredits(videoModels, sceneUnits(project, s.duration)),
   }));
   const secs = totalSeconds(project);
 
@@ -129,7 +134,7 @@ class QcFailure extends Error {
 }
 
 async function produceClip(project: any, scene: any, version: number, m: ModelLean, file: string) {
-  const [w, h] = dimsFor(project.aspectRatio);
+  const [w, h] = dimsFor(project.aspectRatio, project.quality);
   if (m.provider === "mock") {
     mockFault(scene.prompt);
     await makeMockClip(file, {
@@ -147,6 +152,7 @@ async function produceClip(project: any, scene: any, version: number, m: ModelLe
     prompt: scene.prompt,
     duration: scene.duration,
     aspectRatio: project.aspectRatio,
+    quality: project.quality || "720p",
     apiKey,
   });
   const url = r.outputs[0];
@@ -171,7 +177,7 @@ async function generateScene(projectId: string, userId: string, plan: string, sc
     models = await step({ userId, projectId, role: "model_router", action: `route scene ${scene.index + 1}` }, () =>
       routeModels({ task: "video", plan })
     , (r) => r.map((x) => x.key).join(" → "));
-    const estimate = estimateCredits(models, scene.duration);
+    const estimate = estimateCredits(models, sceneUnits(project, scene.duration));
     const started = await startJob({
       userId,
       task: "scene_video",
@@ -197,7 +203,7 @@ async function generateScene(projectId: string, userId: string, plan: string, sc
   const jobId = String(job._id);
   const file = `scene_${sceneId}_v${version}.mp4`;
   const full = projectFile(projectId, file);
-  const [w, h] = dimsFor(project.aspectRatio);
+  const [w, h] = dimsFor(project.aspectRatio, project.quality);
   const hb = setInterval(() => void heartbeat(jobId), 15_000);
 
   try {
@@ -222,7 +228,7 @@ async function generateScene(projectId: string, userId: string, plan: string, sc
     if (!qc.passed) throw new QcFailure(qc);
 
     const fin = await finishJob(jobId, {
-      actualCredits: creditsFor(routed.model, scene.duration),
+      actualCredits: creditsFor(routed.model, sceneUnits(project, scene.duration)),
       providerJobId: routed.result.providerJobId,
       attempts: routed.attempts,
       latencyMs: routed.latencyMs,
@@ -406,7 +412,7 @@ export async function assembleProject(projectId: string, userId: string, plan: s
 
   await setProject(pid, { status: "assembling", step: "Preparing audio", progressAt: new Date() });
   const version = (project.final?.version || 0) + 1;
-  const [w, h] = dimsFor(project.aspectRatio);
+  const [w, h] = dimsFor(project.aspectRatio, project.quality);
   const secs = totalSeconds(project);
   const out = projectFile(pid, `final_v${version}.mp4`);
   const srt = projectFile(pid, `captions_v${version}.srt`);
@@ -445,6 +451,7 @@ export async function assembleProject(projectId: string, userId: string, plan: s
           voiceFile,
           burnCaptions: project.captions,
           srtFile: srt,
+          fps: project.fps,
           onStep: (t) => progress(pid, t),
         }),
       (r) => `${r.duration}s, captions ${r.captions}`

@@ -58,6 +58,11 @@ export function PromptStudio({
   const user = useAppSelector((s) => s.auth.user);
 
   const [prompt, setPrompt] = useState("");
+  // ?prompt=… (e.g. "reuse this prompt" from Analytics) prefills the box
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("prompt");
+    if (p) setPrompt(p.slice(0, 1000));
+  }, []);
   const [ratio, setRatio] = useState(kind === "video" ? "16:9" : "1:1");
   const [duration, setDuration] = useState(5);
   const [imageCount, setImageCount] = useState(1);

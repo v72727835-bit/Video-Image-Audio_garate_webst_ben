@@ -27,6 +27,8 @@ const campaignSchema = new Schema(
       currency: { type: String, default: "INR" },
     },
     platforms: { type: [String], default: [] },
+    /** Ad setup chosen in the studio (format, ratio, CTA, schedule, bidding). */
+    setup: { type: Schema.Types.Mixed, default: {} },
     creative: {
       hooks: { type: [String], default: [] },
       scripts: { type: [String], default: [] },

@@ -7,7 +7,10 @@ function intensity(d: number, h: number): number {
   return Math.min(1, (n / 10) * peak + 0.05);
 }
 
-export function Heatmap({ hours = 24 }: { hours?: number }) {
+/** `grid` = real counts per [day 0=Mon..6][hour 0..23]; without it a sample pattern is drawn. */
+export function Heatmap({ hours = 24, grid }: { hours?: number; grid?: number[][] }) {
+  const max = grid ? Math.max(1, ...grid.flat()) : 1;
+  const value = (d: number, h: number) => (grid ? (grid[d]?.[h] || 0) / max : intensity(d, h));
   return (
     <div>
       <div className="flex gap-1.5">
@@ -22,7 +25,8 @@ export function Heatmap({ hours = 24 }: { hours?: number }) {
           {days.map((_, di) => (
             <div key={di} className="flex gap-1">
               {Array.from({ length: hours }).map((__, hi) => {
-                const v = intensity(di, hi);
+                const v = grid ? Math.max(0.05, value(di, hi)) : value(di, hi);
+                const n = grid ? grid[di]?.[hi] || 0 : null;
                 return (
                   <div
                     key={hi}
@@ -31,7 +35,7 @@ export function Heatmap({ hours = 24 }: { hours?: number }) {
                       background: `rgba(139,92,246,${v})`,
                       boxShadow: v > 0.75 ? "0 0 6px -1px rgba(139,92,246,0.8)" : undefined,
                     }}
-                    title={`${v > 0.7 ? "High" : v > 0.4 ? "Medium" : "Low"} activity`}
+                    title={n !== null ? `${days[di]} ${String(hi).padStart(2, "0")}:00 — ${n} creation${n === 1 ? "" : "s"}` : `${v > 0.7 ? "High" : v > 0.4 ? "Medium" : "Low"} activity`}
                   />
                 );
               })}

@@ -56,6 +56,8 @@ const projectSchema = new Schema(
     music: { type: Boolean, default: true },
     captions: { type: Boolean, default: true },
     voice: { type: Boolean, default: false },
+    quality: { type: String, enum: ["480p", "720p", "1080p"], default: "720p" },
+    fps: { type: Number, enum: [24, 30], default: 24 },
 
     scenes: { type: [sceneSchema], default: [] },
 

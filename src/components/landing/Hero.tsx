@@ -102,7 +102,7 @@ export function Hero() {
               <span className="hidden shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted sm:block">
                 16:9 · 6s
               </span>
-              <Button size="sm" className="shrink-0">
+              <Button href="/dashboard/video" size="sm" className="shrink-0">
                 Generate
               </Button>
             </div>

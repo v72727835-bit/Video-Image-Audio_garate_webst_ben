@@ -26,8 +26,16 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const source = await getOwnedAsset(session.id, String(body.assetId || ""));
+    // Named formats, or a custom size written as "WIDTHxHEIGHT" (256–4096 px).
+    const sizeOf = (f: string): { w: number; h: number } | null => {
+      if (f in FORMATS) return FORMATS[f];
+      const m = /^(\d{3,4})x(\d{3,4})$/.exec(f);
+      if (!m) return null;
+      const w = Number(m[1]), h = Number(m[2]);
+      return w >= 256 && h >= 256 && w <= 4096 && h <= 4096 ? { w, h } : null;
+    };
     const formats: string[] = Array.isArray(body.formats)
-      ? body.formats.filter((f: string) => f in FORMATS)
+      ? [...new Set<string>(body.formats.map(String))].filter((f) => sizeOf(f)).slice(0, 10)
       : ["1:1", "9:16", "16:9"];
     if (!formats.length) return NextResponse.json({ error: "Pick at least one format." }, { status: 400 });
 
@@ -44,7 +52,7 @@ export async function POST(req: Request) {
 
     const created: { id: string; format: string; url: string }[] = [];
     for (const f of formats) {
-      const { w, h } = FORMATS[f];
+      const { w, h } = sizeOf(f)!;
       const id = new mongoose.Types.ObjectId();
       const fname = `${id}.png`;
       const outPath = assetFile(session.id, fname);

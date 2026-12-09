@@ -18,11 +18,18 @@ interface Clone { id: string; name: string; status: string }
 const narrationSeconds = (t: string) => Math.max(2, Math.ceil(t.trim().split(/\s+/).filter(Boolean).length / 2.5));
 
 const ACTIONS = [
-  { label: "Create Talking Video", Icon: Video },
-  { label: "Avatar Library", Icon: LayoutGrid },
-  { label: "Voice Studio", Icon: Mic },
-  { label: "Lip-Sync", Icon: AudioLines },
-  { label: "My Actors", Icon: UsersIcon },
+  { label: "Create Talking Video", Icon: Video, target: "actor-generate" },
+  { label: "Avatar Library", Icon: LayoutGrid, target: "actor-library" },
+  { label: "Voice Studio", Icon: Mic, href: "/dashboard/audio" },
+  { label: "Lip-Sync", Icon: AudioLines, target: "actor-lipsync" },
+  { label: "My Actors", Icon: UsersIcon, href: "/dashboard/characters" },
+];
+const SCRIPT_TEMPLATES = [
+  { name: "Product promo", text: "Meet {X} — the easiest way to look and feel your best. It's made with quality ingredients, it works fast, and thousands of happy customers already love it. Try {X} today and see the difference for yourself!" },
+  { name: "Offer / sale", text: "Big news! For a limited time, {X} is available at a special price. Don't miss out — order now and enjoy free delivery on your first purchase." },
+  { name: "Explainer", text: "Here's how {X} works. Step one: sign up in seconds. Step two: choose what you need. Step three: relax while we take care of the rest. It's that simple." },
+  { name: "Testimonial", text: "I was skeptical at first, but {X} honestly changed my routine. It's simple, it works, and I'd recommend it to anyone. Give it a try!" },
+  { name: "Welcome / intro", text: "Hi, and welcome! I'm here to show you everything {X} can do for you. Stick around — in the next minute you'll see why so many people choose us." },
 ];
 const FILTERS = ["All", "Realistic", "AI Avatar", "Presenter", "Lifestyle", "Business"];
 const ROLES = ["Presenter", "Business", "Presenter", "Lifestyle", "Global", "Expert", "Commercial", "Lifestyle", "Corporate", "Creator"];
@@ -50,6 +57,20 @@ export function ActorStudio() {
   const [cloneId, setCloneId] = useState("");
   const [filter, setFilter] = useState("All");
   const [scriptTab, setScriptTab] = useState<"ai" | "template" | "manual">("manual");
+  const [topic, setTopic] = useState({ what: "", benefit: "", cta: "" });
+  const previewRef = useRef<HTMLDivElement>(null);
+  const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function writeScript() {
+    const what = topic.what.trim();
+    if (what.length < 2) return setError("Tell us what the presenter is talking about.");
+    const lines = [
+      `Hi there! Let me tell you about ${what}.`,
+      topic.benefit.trim() ? `${topic.benefit.trim().replace(/[.!]*$/, "")}.` : `It's simple to use, it delivers real results, and people love it.`,
+      `That's why so many people are choosing ${what} every day.`,
+      topic.cta.trim() ? `${topic.cta.trim().replace(/[.!]*$/, "")}!` : `Try it today — you'll be glad you did!`,
+    ];
+    setScript(lines.join(" ").slice(0, 1000)); setError(null); setScriptTab("manual");
+  }
   const [script, setScript] = useState("GlowDerm Face Cream gives you deep hydration, skin repair and a natural healthy glow. For soft, smooth and radiant skin, choose GlowDerm today!");
   const [lang, setLang] = useState("English");
   const [tone, setTone] = useState(TONES[0]);
@@ -79,7 +100,12 @@ export function ActorStudio() {
 
   const load = useCallback(async () => {
     const [a, c] = await Promise.all([fetch("/api/assets?kind=reference"), fetch("/api/clone")]);
-    if (a.ok) { const d = await a.json(); setAvatars(d.items); setSelected((s) => s || d.items[0]?.id || ""); }
+    if (a.ok) {
+      const d = await a.json();
+      const want = new URLSearchParams(window.location.search).get("avatar");
+      setAvatars(d.items);
+      setSelected((s) => s || (want && d.items.some((x: Asset) => x.id === want) ? want : d.items[0]?.id || ""));
+    }
     if (c.ok) setClones((await c.json()).items.filter((x: Clone) => x.status === "active"));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -125,7 +151,7 @@ export function ActorStudio() {
     finally { setBusy(false); }
   }
 
-  const cost = quote?.credits ?? 680;
+  const cost = quote?.credits ?? 0;
   // Build the actor grid: real uploaded avatars first, upload slots after (min 10 cells).
   const cells = Array.from({ length: Math.max(10, avatars.length + 1) }, (_, i) => avatars[i] || null).slice(0, 10);
 
@@ -141,8 +167,12 @@ export function ActorStudio() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {ACTIONS.map((a, i) => (
-            <button key={a.label} className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors",
+          {ACTIONS.map((a, i) => a.href ? (
+            <Link key={a.label} href={a.href} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft transition-colors hover:border-brand/40">
+              <a.Icon className="h-4 w-4" /> {a.label}
+            </Link>
+          ) : (
+            <button key={a.label} type="button" onClick={() => goTo(a.target!)} className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors",
               i === 0 ? "bg-gradient-to-r from-brand-light to-indigo text-white shadow-[0_8px_24px_-10px_rgba(139,92,246,0.9)]" : "border border-line bg-surface text-ink-soft hover:border-brand/40")}>
               <a.Icon className="h-4 w-4" /> {a.label}
             </button>
@@ -153,7 +183,7 @@ export function ActorStudio() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* ===== Left: actor + script ===== */}
         <div className="space-y-4">
-          <div className="card p-4">
+          <div id="actor-library" className="card scroll-mt-20 p-4">
             <p className="mb-3 text-sm font-semibold text-ink-soft">1. Choose Actor / Avatar</p>
             <div className="mb-3 flex flex-wrap gap-1.5">
               {FILTERS.map((f) => (
@@ -187,6 +217,22 @@ export function ActorStudio() {
               <MiniTab active={scriptTab === "template"} onClick={() => setScriptTab("template")} Icon={FileText}>Use Template</MiniTab>
               <MiniTab active={scriptTab === "manual"} onClick={() => setScriptTab("manual")} Icon={PencilLine}>Write Manually</MiniTab>
             </div>
+            {scriptTab === "ai" && (
+              <div className="mb-2 space-y-1.5 rounded-xl border border-line bg-surface/50 p-2.5">
+                <input value={topic.what} onChange={(e) => setTopic({ ...topic, what: e.target.value.slice(0, 120) })} placeholder="What is it about? e.g. GlowDerm face cream" className="w-full rounded-lg border border-line bg-base/60 px-2.5 py-1.5 text-xs text-ink outline-none focus:border-brand/50" />
+                <input value={topic.benefit} onChange={(e) => setTopic({ ...topic, benefit: e.target.value.slice(0, 200) })} placeholder="Main benefit (optional)" className="w-full rounded-lg border border-line bg-base/60 px-2.5 py-1.5 text-xs text-ink outline-none focus:border-brand/50" />
+                <input value={topic.cta} onChange={(e) => setTopic({ ...topic, cta: e.target.value.slice(0, 120) })} placeholder="Call to action (optional) e.g. Order now with 20% off" className="w-full rounded-lg border border-line bg-base/60 px-2.5 py-1.5 text-xs text-ink outline-none focus:border-brand/50" />
+                <button type="button" onClick={writeScript} className="inline-flex items-center gap-1.5 rounded-lg bg-brand/20 px-3 py-1.5 text-[11px] font-semibold text-brand-light hover:bg-brand/30"><Sparkles className="h-3 w-3" /> Write script</button>
+              </div>
+            )}
+            {scriptTab === "template" && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {SCRIPT_TEMPLATES.map((t) => (
+                  <button key={t.name} type="button" onClick={() => { setScript(t.text.replaceAll("{X}", topic.what.trim() || "our product")); setScriptTab("manual"); }}
+                    className="rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft hover:border-brand/40">{t.name}</button>
+                ))}
+              </div>
+            )}
             <textarea rows={4} value={script} onChange={(e) => setScript(e.target.value.slice(0, 1000))} className="w-full resize-none rounded-xl border border-line bg-base/60 p-3 text-sm leading-relaxed text-ink outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/15" placeholder="Write what your presenter should say…" />
             <div className="mt-1 text-right text-[11px] text-faint">{script.length} / 1,000</div>
           </div>
@@ -210,7 +256,7 @@ export function ActorStudio() {
               </div>
             </div>
 
-            <div className="card p-4">
+            <div id="actor-lipsync" className="card scroll-mt-20 p-4">
               <p className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-ink-soft"><AudioLines className="h-4 w-4 text-brand-light" /> 4. Lip-Sync &amp; Expressions</p>
               <div className="space-y-1">
                 <Switch on={lipSync} set={setLipSync}>Auto Lip-Sync</Switch>
@@ -234,7 +280,9 @@ export function ActorStudio() {
               ))}
             </div>
             <div className="mt-2 flex gap-2 overflow-x-auto">
-              {[0, 1, 2, 3, 4].map((i) => <span key={i} className="h-16 w-24 shrink-0 rounded-lg bg-gradient-to-br from-brand/15 to-indigo/5 ring-1 ring-line" />)}
+              {SCENES.slice(0, 5).map((s) => (
+                <button key={s} type="button" onClick={() => setScene(s)} className={cn("flex h-16 w-24 shrink-0 items-end rounded-lg bg-gradient-to-br from-brand/15 to-indigo/5 p-1.5 text-[10px] text-ink-soft ring-1", scene === s ? "ring-brand" : "ring-line hover:ring-brand/40")}>{s}</button>
+              ))}
             </div>
           </div>
 
@@ -262,8 +310,8 @@ export function ActorStudio() {
 
         {/* ===== Right: preview + actions ===== */}
         <div className="space-y-4">
-          <div className="card p-4">
-            <div className="relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-surface to-base ring-1 ring-line">
+          <div id="actor-generate" className="card scroll-mt-20 p-4">
+            <div ref={previewRef} className="relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-surface to-base ring-1 ring-line">
               {result?.outputs?.[0] ? (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
                 <video src={result.outputs[0]} controls className="h-full w-full object-cover" />
@@ -274,11 +322,15 @@ export function ActorStudio() {
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-faint"><UserSquare2 className="h-10 w-10" /><span className="text-xs">Pick a presenter to preview your talking video</span></div>
               )}
               <span className="absolute right-3 top-3 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">{resolution.startsWith("1080") ? "1080p" : resolution.startsWith("720") ? "720p" : "480p"}</span>
-              <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-lg bg-black/55 px-3 py-2 text-white">
-                <Play className="h-4 w-4" /><span className="text-[11px]">0:00 / 0:{String(Math.min(30, narrationSeconds(script))).padStart(2, "0")}</span>
-                <span className="mx-2 h-1 flex-1 rounded-full bg-white/25"><span className="block h-full w-1/4 rounded-full bg-white" /></span>
-                <Volume2 className="h-4 w-4" /><Maximize2 className="h-4 w-4" />
-              </div>
+              {!result?.outputs?.[0] && (
+                <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-lg bg-black/55 px-3 py-2 text-white">
+                  <button type="button" onClick={generate} title="Generate to play" className="hover:text-brand-light"><Play className="h-4 w-4" /></button>
+                  <span className="text-[11px]">0:00 / 0:{String(Math.min(59, narrationSeconds(script))).padStart(2, "0")}</span>
+                  <span className="mx-2 h-1 flex-1 rounded-full bg-white/25" />
+                  <Volume2 className="h-4 w-4 opacity-60" />
+                  <button type="button" title="Fullscreen" onClick={() => { const el = previewRef.current; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }} className="hover:text-brand-light"><Maximize2 className="h-4 w-4" /></button>
+                </div>
+              )}
             </div>
           </div>
 

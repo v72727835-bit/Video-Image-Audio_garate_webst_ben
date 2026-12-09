@@ -37,8 +37,12 @@ const SCENES = [
 ];
 
 const ASPECTS = ["1:1 (Product)", "4:5 (Portrait)", "16:9 (Banner)", "9:16 (Story)"];
-const RES = ["1080p", "2K", "4K (3840 × 3840)"];
-const QUALITY = ["Standard", "High (Premium)", "Ultra"];
+/** Real image tiers (same as Text to Image): resolution and quality move together. */
+const TIERS = [
+  { q: "standard", res: "~1024px", label: "Standard" },
+  { q: "hd", res: "~1536px", label: "High (HD)" },
+  { q: "ultra", res: "up to 4096px (4K)", label: "Ultra 4K" },
+];
 const LIGHT = ["Soft Studio", "Hard Light", "Natural", "Dramatic"];
 const CAMERA = ["Front", "Multiple (Auto)", "Top-down", "45°"];
 const STYLE = ["Premium Product", "Minimal", "Vibrant", "Editorial"];
@@ -58,8 +62,10 @@ export function ProductStudio() {
   const [scene, setScene] = useState("white");
   const [custom, setCustom] = useState("");
   const [aspect, setAspect] = useState(ASPECTS[0]);
-  const [res, setRes] = useState(RES[2]);
-  const [quality, setQuality] = useState(QUALITY[1]);
+  const [quality, setQuality] = useState("hd");
+  const [actionMode, setActionMode] = useState("photoshoot");
+  const [angles, setAngles] = useState(false);
+  const [batchDone, setBatchDone] = useState<string | null>(null);
   const [light, setLight] = useState(LIGHT[0]);
   const [camera, setCamera] = useState(CAMERA[1]);
   const [style, setStyle] = useState(STYLE[0]);
@@ -86,9 +92,9 @@ export function ProductStudio() {
   useEffect(() => { loadAssets(); }, [loadAssets]);
 
   useEffect(() => {
-    fetch(`/api/estimate?task=image&units=${NUM}`).then((r) => r.json())
+    fetch(`/api/estimate?task=image&units=${NUM}&quality=${quality}`).then((r) => r.json())
       .then((d) => setQuote(d.credits != null ? d : null)).catch(() => {});
-  }, [user?.plan]);
+  }, [user?.plan, quality]);
 
   async function onUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -119,25 +125,60 @@ export function ProductStudio() {
       shadow && "soft realistic shadow and reflection",
       enhance && "ultra detailed, sharp, enhanced details",
       keepLogo && "keep brand logo and label readable",
+      angles && "show the same product from a different camera angle in each image: front, side, 45-degree and top-down",
     ].filter(Boolean).join(", ");
     return `${t}, ${s}, ${extras}`.replace(/\s+,/g, ",");
   }
 
+  async function runOne(assetId: string) {
+    const mode = removeBg && scene === "white" && !angles ? "photoshoot" : "image";
+    const r = await fetch("/api/studio/product", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, productAssetId: assetId, prompt: buildPrompt(), aspectRatio: aspect.split(" ")[0], numImages: NUM, quality, idempotencyKey: crypto.randomUUID() }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Generation failed");
+    dispatch(setCredits(d.credits));
+    return d.generation as Result;
+  }
+
   async function generate() {
+    if (actionMode === "batch") return batchGenerate();
     if (!selected) return setError("Upload or pick a product first.");
-    setBusy(true); setError(null); setResult(null); setActive(0);
+    setBusy(true); setError(null); setResult(null); setActive(0); setBatchDone(null);
     try {
-      const mode = removeBg && scene === "white" ? "photoshoot" : "image";
-      const r = await fetch("/api/studio/product", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, productAssetId: selected, prompt: buildPrompt(), aspectRatio: aspect.split(" ")[0], numImages: NUM, idempotencyKey: crypto.randomUUID() }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Generation failed");
-      dispatch(setCredits(d.credits));
-      setResult(d.generation);
+      setResult(await runOne(selected));
     } catch (err) { setError(err instanceof Error ? err.message : "Generation failed"); }
     finally { setBusy(false); }
+  }
+
+  /** Batch: run the current settings over every uploaded product (up to 5). */
+  async function batchGenerate() {
+    const list = assets.slice(0, 5);
+    if (!list.length) return setError("Upload at least one product first.");
+    setBusy(true); setError(null); setResult(null); setActive(0);
+    const all: string[] = [];
+    let ok = 0;
+    for (let i = 0; i < list.length; i++) {
+      setBatchDone(`Generating ${i + 1} of ${list.length}: ${list[i].name || "product"}…`);
+      try {
+        const g = await runOne(list[i].id);
+        all.push(...(g.outputs || []));
+        ok++;
+        setResult({ ...g, outputs: [...all] });
+      } catch (err) { setError(`${list[i].name || "Product"}: ${err instanceof Error ? err.message : "failed"}`); }
+    }
+    setBatchDone(`Batch finished — ${ok} of ${list.length} products done, ${all.length} images. All are saved in My Creations.`);
+    setBusy(false);
+  }
+
+  function applyAction(k: string) {
+    setActionMode(k); setError(null); setAngles(false);
+    if (k === "photoshoot") { setType("studio"); setScene("white"); setRemoveBg(true); }
+    if (k === "background") { setRemoveBg(false); setScene("custom"); setTimeout(() => document.getElementById("product-custom-bg")?.focus(), 50); }
+    if (k === "angles") { setType("ecommerce"); setCamera("Multiple (Auto)"); setAngles(true); }
+    if (k === "lifestyle") { setType("lifestyle"); setScene("indoor"); setRemoveBg(false); }
+    document.getElementById("product-settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function downloadAll() {
@@ -160,9 +201,9 @@ export function ProductStudio() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {ACTIONS.map((a, i) => (
-            <button key={a.k} className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors",
-              i === 0 ? "bg-gradient-to-r from-brand-light to-indigo text-white shadow-[0_8px_24px_-10px_rgba(139,92,246,0.9)]" : "border border-line bg-surface text-ink-soft hover:border-brand/40")}>
+          {ACTIONS.map((a) => (
+            <button key={a.k} type="button" onClick={() => applyAction(a.k)} className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors",
+              actionMode === a.k ? "bg-gradient-to-r from-brand-light to-indigo text-white shadow-[0_8px_24px_-10px_rgba(139,92,246,0.9)]" : "border border-line bg-surface text-ink-soft hover:border-brand/40")}>
               <a.Icon className="h-4 w-4" /> {a.label}
             </button>
           ))}
@@ -204,7 +245,7 @@ export function ProductStudio() {
             )}
           </div>
 
-          <div className="card p-4">
+          <div id="product-settings" className="card scroll-mt-20 p-4">
             <p className="mb-2.5 text-sm font-semibold text-ink-soft">2. Photoshoot Type</p>
             <div className="grid grid-cols-2 gap-2">
               {TYPES.map((t) => (
@@ -230,7 +271,7 @@ export function ProductStudio() {
                 scene === "custom" ? "border-brand/60 bg-brand/15 text-brand-light" : "border-line bg-surface text-faint hover:border-brand/30")}>+</button>
             </div>
             {scene === "custom" && (
-              <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Describe your custom scene…" className="mt-2 w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-xs text-ink outline-none focus:border-brand/50" />
+              <input id="product-custom-bg" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Describe the new background, e.g. on a wooden table in a sunlit café…" className="mt-2 w-full rounded-lg border border-line bg-base/60 px-3 py-2 text-xs text-ink outline-none focus:border-brand/50" />
             )}
           </div>
 
@@ -239,9 +280,9 @@ export function ProductStudio() {
             <div className="grid grid-cols-2 gap-x-4 gap-y-2">
               <Field label="Aspect Ratio"><select value={aspect} onChange={(e) => setAspect(e.target.value)} className="sel">{ASPECTS.map((a) => <option key={a}>{a}</option>)}</select></Field>
               <Field label="Lighting"><select value={light} onChange={(e) => setLight(e.target.value)} className="sel">{LIGHT.map((a) => <option key={a}>{a}</option>)}</select></Field>
-              <Field label="Resolution"><select value={res} onChange={(e) => setRes(e.target.value)} className="sel">{RES.map((a) => <option key={a}>{a}</option>)}</select></Field>
+              <Field label="Resolution"><select value={quality} onChange={(e) => setQuality(e.target.value)} className="sel">{TIERS.map((t) => <option key={t.q} value={t.q}>{t.res}</option>)}</select></Field>
               <Field label="Camera Angle"><select value={camera} onChange={(e) => setCamera(e.target.value)} className="sel">{CAMERA.map((a) => <option key={a}>{a}</option>)}</select></Field>
-              <Field label="Quality"><select value={quality} onChange={(e) => setQuality(e.target.value)} className="sel">{QUALITY.map((a) => <option key={a}>{a}</option>)}</select></Field>
+              <Field label="Quality"><select value={quality} onChange={(e) => setQuality(e.target.value)} className="sel">{TIERS.map((t) => <option key={t.q} value={t.q}>{t.label}</option>)}</select></Field>
               <Field label="Style"><select value={style} onChange={(e) => setStyle(e.target.value)} className="sel">{STYLE.map((a) => <option key={a}>{a}</option>)}</select></Field>
             </div>
           </div>
@@ -260,7 +301,7 @@ export function ProductStudio() {
         {/* ===== Center: preview ===== */}
         <div className="card flex flex-col p-4">
           <div className="relative flex-1 overflow-hidden rounded-xl bg-gradient-to-br from-surface to-base ring-1 ring-line" style={{ minHeight: 420 }}>
-            <span className="absolute right-3 top-3 z-10 rounded-md bg-gradient-to-r from-amber to-brand-light px-2 py-0.5 text-[10px] font-bold text-black">{res.includes("4K") ? "4K" : res.includes("2K") ? "2K" : "HD"}</span>
+            <span className="absolute right-3 top-3 z-10 rounded-md bg-gradient-to-r from-amber to-brand-light px-2 py-0.5 text-[10px] font-bold text-black">{quality === "ultra" ? "4K" : quality === "hd" ? "HD+" : "HD"}</span>
             {busy ? (
               <div className="flex h-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-brand-light" /></div>
             ) : mainImg ? (
@@ -311,13 +352,14 @@ export function ProductStudio() {
             </div>
             <button onClick={generate} disabled={busy} className="btn-sheen mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-brand-light via-brand to-indigo py-3.5 text-sm font-bold text-white shadow-[0_12px_34px_-12px_rgba(139,92,246,0.9)] disabled:opacity-60">
               {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-              <span>Generate Photoshoot <span className="font-normal opacity-90">(≈ {quote?.credits ?? NUM * 30} Credits)</span></span>
+              <span>{actionMode === "batch" ? `Batch Generate (${Math.min(5, assets.length)} products)` : "Generate Photoshoot"} <span className="font-normal opacity-90">(≈ {quote ? (quote.credits * (actionMode === "batch" ? Math.max(1, Math.min(5, assets.length)) : 1)).toLocaleString() : "…"} Credits)</span></span>
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button onClick={downloadAll} disabled={!outputs.length} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface text-xs font-medium text-ink-soft hover:border-brand/40 disabled:opacity-50"><Download className="h-4 w-4" /> Download All</button>
               <Link href="/dashboard/projects" className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface text-xs font-medium text-ink-soft hover:border-brand/40"><FolderPlus className="h-4 w-4" /> Add to Project</Link>
             </div>
             {quote?.demo && <p className="mt-2 text-[11px] text-accent">Demo engine — add a real provider key for production output.</p>}
+            {batchDone && <p className="mt-3 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs text-ink-soft">{batchDone}</p>}
             {error && <p className="mt-3 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertCircle className="h-4 w-4 shrink-0" /> {error}</p>}
             {user && <p className="mt-2 text-[11px] text-faint">Balance: {user.credits.toLocaleString()} credits</p>}
           </div>
